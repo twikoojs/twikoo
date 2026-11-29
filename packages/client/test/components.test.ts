@@ -590,43 +590,69 @@ describe("评论图片放大", () => {
 });
 
 describe("TkComments", () => {
-  it.each([undefined, "https://host.example/cap.wasm"])(
-    "加载 Widget 前设置 WASM 来源，清空配置后恢复原值 %s",
-    async (original) => {
-      const url = "https://cdn.example.com/cap_wasm_bg.wasm";
-      let wasmUrl = url;
-      const win = window as Window & { CAP_CUSTOM_WASM_URL?: string };
-      vi.stubGlobal("CAP_CUSTOM_WASM_URL", original);
-      const sources: Array<string | undefined> = [];
-      vi.spyOn(document.head, "appendChild").mockImplementation((node) => {
-        if (node instanceof HTMLScriptElement) sources.push(win.CAP_CUSTOM_WASM_URL);
-        return node;
-      });
-      useFakeTcb({
-        /** 模拟面板保存后重新下发公开配置。 */
-        GET_CONFIG: () => ({
-          config: {
-            CAPTCHA_PROVIDER: "Cap",
-            CAP_API_ENDPOINT: "https://cap.example/",
-            CAP_WASM_URL: wasmUrl,
-          },
-        }),
-        COMMENT_GET: { data: [], count: 0 },
-      });
-      const wrapper = mount(TkComments);
-      try {
-        await flushPromises();
-        expect(sources).toEqual([url]);
-        wasmUrl = "";
-        busEmit(EVENT_CONFIG_UPDATED);
-        await flushPromises();
-        expect(win.CAP_CUSTOM_WASM_URL).toBe(original);
-      } finally {
-        wrapper.unmount();
-        vi.unstubAllGlobals();
-      }
-    },
-  );
+  it("并存的 Cap 表单各自加载 WASM，先卸载或清空其中一个不影响宿主和另一个", async () => {
+    const host = "https://host.example/cap.wasm";
+    const a = "https://a.example/cap.wasm";
+    const b = "https://b.example/cap.wasm";
+    const config = { CAPTCHA_PROVIDER: "Cap", CAP_API_ENDPOINT: "https://cap.example/" };
+    const { settings } = (window as unknown as import("happy-dom").Window).happyDOM;
+    const previous = {
+      enableIframePageLoading: settings.enableIframePageLoading,
+      handleDisabledFileLoadingAsSuccess: settings.handleDisabledFileLoadingAsSuccess,
+    };
+    // 允许 about:blank iframe；通过 load 事件模拟脚本就绪，不访问 CDN。
+    settings.enableIframePageLoading = true;
+    settings.handleDisabledFileLoadingAsSuccess = true;
+    vi.stubGlobal("CAP_CUSTOM_WASM_URL", host);
+    vi.stubGlobal("Cap", {}); // 留空时复用宿主 Widget
+    const submit = vi.fn().mockReturnValue({ id: "ok" });
+    useFakeTcb({ COMMENT_SUBMIT: submit });
+    localStorage.setItem("twikoo", JSON.stringify({ nick: "访客", mail: "guest@example.com" }));
+    const first = mount(TkSubmit, {
+      attachTo: document.body,
+      props: { config: { ...config, CAP_WASM_URL: a } },
+    });
+    const second = mount(TkSubmit, {
+      attachTo: document.body,
+      props: { config: { ...config, CAP_WASM_URL: b } },
+    });
+    try {
+      await flushPromises();
+      const winA = first.get<HTMLIFrameElement>("iframe").element.contentWindow;
+      const winB = second.get<HTMLIFrameElement>("iframe").element.contentWindow as Window &
+        typeof globalThis;
+      expect(winA).toHaveProperty("CAP_CUSTOM_WASM_URL", a);
+      expect(winB).toHaveProperty("CAP_CUSTOM_WASM_URL", b);
+      expect(winA?.document.head.querySelector("script")?.src).toContain("@cap.js/widget");
+      expect(winB.document.head.querySelector("script")?.src).toContain("@cap.js/widget");
+      winB.customElements.define(
+        "cap-widget",
+        class extends winB.HTMLElement {
+          /** 用求解所在窗口的 WASM 地址代替 token。 */
+          async solve() {
+            return {
+              success: true,
+              token: Reflect.get(this.ownerDocument.defaultView!, "CAP_CUSTOM_WASM_URL"),
+            };
+          }
+        },
+      );
+      first.unmount();
+      await second.get("textarea").setValue("测试并存表单");
+      await second.get(".tk-send").trigger("click");
+      await flushPromises();
+      expect(submit).toHaveBeenCalledWith(expect.objectContaining({ capToken: b }));
+      await second.setProps({ config: { ...config, CAP_WASM_URL: "" } } as never);
+      expect(second.find("iframe").exists()).toBe(false);
+      expect(window).toHaveProperty("CAP_CUSTOM_WASM_URL", host);
+    } finally {
+      if (first.exists() && first.element.isConnected) first.unmount();
+      second.unmount();
+      Object.assign(settings, previous);
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("迟到的 GET_CONFIG 不覆盖较新配置", async () => {
     let resolveOld!: (result: unknown) => void;
     const old = new Promise((resolve) => {

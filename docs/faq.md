@@ -87,7 +87,7 @@ twikoo.init({
 
 在管理面板的「配置管理 → 人机验证」选择 Cap，将 `CAP_WASM_URL` 填为与当前 Cap Widget 版本匹配的 `cap_wasm_bg.wasm` 文件完整地址。内嵌和外部 Cap 均可使用；跨域托管时，文件服务器须允许评论页跨域读取。
 
-保存后刷新评论页再验证，因为 Widget 会缓存已加载的 WASM。清空并保存即可恢复默认来源，不需要修改 `CAP_API_ENDPOINT`。
+更换或清空地址并保存后，下次验证会使用新配置，不需要修改 `CAP_API_ENDPOINT`。自定义来源的 Widget 在独立的同源 iframe 中加载；留空时仍使用页面已有的 Widget 或默认来源。
 
 ## 如何配置反垃圾？
 

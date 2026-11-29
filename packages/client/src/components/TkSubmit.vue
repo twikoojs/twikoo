@@ -103,7 +103,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref, watch, watchEffect } from "vue";
 import TkAvatar from "./TkAvatar.vue";
 import TkMetaInput from "./TkMetaInput.vue";
 import TkButton from "../components/TkButton.vue";
@@ -208,8 +208,8 @@ const link = ref("");
 const turnstileLoad = ref<Promise<void> | null>(null);
 /** Geetest 脚本加载 Promise */
 const geetestLoad = ref<Promise<void> | null>(null);
-/** Cap 脚本加载 Promise */
-const capLoad = ref<Promise<void> | null>(null);
+/** 当前 Cap 运行环境；自定义源的 Widget 在独立文档中缓存其 WASM。 */
+let capRuntime: { frame?: HTMLIFrameElement; doc: Document; ready: Promise<void> } | undefined;
 
 /** 根节点引用（回复时滚动定位） */
 const tkSubmitRef = ref<HTMLElement>();
@@ -304,15 +304,16 @@ function closeOwo(): void {
 /**
  * 动态加载外部脚本（幂等）。
  * @param src 脚本地址
+ * @param doc 脚本所属文档（自定义 Cap WASM 源使用独立文档）
  * @returns 加载完成的 Promise
  */
-function loadScript(src: string): Promise<void> {
+function loadScript(src: string, doc = document): Promise<void> {
   return new Promise((resolve, reject) => {
-    const scriptEl = document.createElement("script");
+    const scriptEl = doc.createElement("script");
     scriptEl.src = src;
     scriptEl.onload = () => resolve();
     scriptEl.onerror = () => reject(new Error(`脚本加载失败：${src}`));
-    document.head.appendChild(scriptEl);
+    doc.head.appendChild(scriptEl);
   });
 }
 
@@ -484,14 +485,32 @@ function getGeeTestToken(): Promise<GeeTestResult> {
   });
 }
 
-/** 初始化 Cap（内嵌模式经 Twikoo 事件转发 challenge/redeem；1.x initCap 对齐） */
-function initCap(): void {
-  if (captchaProvider.value !== "Cap") return;
+/** Cap 在脚本执行时按窗口缓存 WASM；有自定义源时隔离其窗口，不覆盖宿主配置。 */
+watchEffect((onCleanup) => {
+  const container = capContainerRef.value;
+  if (!container || captchaProvider.value !== "Cap") return;
   if (!props.config.CAP_API_ENDPOINT && !props.config.CAP_BUILTIN) return;
-  const win = window as unknown as {
+  type CapWindow = Window & {
+    CAP_CUSTOM_WASM_URL?: string;
     CAP_CUSTOM_FETCH?: (url: string, options?: { body?: string }) => Promise<CapFetchResponse>;
     Cap?: unknown;
   };
+  const wasmUrl = props.config.CAP_WASM_URL;
+  let win = window as CapWindow;
+  let frame: HTMLIFrameElement | undefined;
+  if (typeof wasmUrl === "string" && wasmUrl) {
+    frame = document.createElement("iframe");
+    frame.className = "tk-cap-frame";
+    frame.title = "Cap CAPTCHA";
+    frame.hidden = true;
+    container.appendChild(frame);
+    if (!frame.contentWindow) {
+      frame.remove();
+      return;
+    }
+    win = frame.contentWindow;
+    win.CAP_CUSTOM_WASM_URL = wasmUrl;
+  }
   if (props.config.CAP_BUILTIN) {
     win.CAP_CUSTOM_FETCH = async (url, options = {}) => {
       const path = String(url);
@@ -545,47 +564,45 @@ function initCap(): void {
       }
     };
   }
-  if (win.Cap || customElements.get("cap-widget")) {
-    capLoad.value = Promise.resolve();
-    return;
-  }
-  if (capLoad.value) return;
-  capLoad.value = loadScript("https://cdn.jsdmirror.com/npm/@cap.js/widget");
-}
+  const doc = win.document;
+  const ready =
+    win.Cap || win.customElements.get("cap-widget")
+      ? Promise.resolve()
+      : loadScript("https://cdn.jsdmirror.com/npm/@cap.js/widget", doc);
+  // 预加载失败由提交时的 await 报给用户，不产生未处理的 Promise 拒绝。
+  void ready.catch(() => {});
+  capRuntime = { doc, frame, ready };
+  onCleanup(() => {
+    capRuntime = undefined;
+    frame?.remove();
+  });
+});
 
 /**
  * 取得 Cap token（渲染 cap-widget 并等待 solve；1.x getCapToken 对齐）。
  * @returns token
  */
-function getCapToken(): Promise<string> {
-  return new Promise((resolve, reject) => {
-    capLoad.value
-      ?.then(() => {
-        const capWidget = document.createElement("cap-widget") as HTMLElement & {
-          solve(): Promise<{ success?: boolean; token?: string }>;
-        };
-        capWidget.setAttribute("id", "cap-widget");
-        const endpoint = props.config.CAP_BUILTIN ? "/" : String(props.config.CAP_API_ENDPOINT);
-        capWidget.setAttribute("data-cap-api-endpoint", endpoint);
-        capContainerRef.value?.appendChild(capWidget);
-        /** 移除临时插入的 cap-widget 元素 */
-        const cleanup = (): void => {
-          capWidget.parentNode?.removeChild(capWidget);
-        };
-        capWidget
-          .solve()
-          .then((result) => {
-            cleanup();
-            if (result.success) resolve(typeof result.token === "string" ? result.token : "");
-            else reject(new Error("Cap 验证失败"));
-          })
-          .catch((e: unknown) => {
-            cleanup();
-            reject(e instanceof Error ? e : new Error("Cap 验证失败"));
-          });
-      })
-      .catch(reject);
-  });
+async function getCapToken(): Promise<string> {
+  const runtime = capRuntime;
+  if (!runtime) throw new Error("Cap 验证码尚未就绪");
+  await runtime.ready;
+  if (runtime !== capRuntime) throw new Error("Cap 配置已变更，请重试");
+  const { doc, frame } = runtime;
+  const widget = doc.createElement("cap-widget") as HTMLElement & {
+    solve(): Promise<{ success?: boolean; token?: string }>;
+  };
+  const endpoint = props.config.CAP_BUILTIN ? "/" : String(props.config.CAP_API_ENDPOINT);
+  widget.setAttribute("data-cap-api-endpoint", endpoint);
+  (frame ? doc.body : capContainerRef.value)?.appendChild(widget);
+  if (frame) frame.hidden = false;
+  try {
+    const result = await widget.solve();
+    if (!result.success || !result.token) throw new Error("Cap 验证失败");
+    return result.token;
+  } finally {
+    widget.remove();
+    if (frame) frame.hidden = true;
+  }
 }
 
 /**
@@ -943,11 +960,10 @@ function onBgImgChange(): void {
   }
 }
 
-/** 初始化全部人机验证脚本（1.x mounted 里的三连调用） */
+/** 预加载 Turnstile 与 Geetest；Cap 单独跟踪表单容器和 WASM 来源。 */
 function initCaptcha(): void {
   initTurnstile();
   initGeeTest();
-  initCap();
 }
 
 watch(
@@ -972,12 +988,6 @@ watch(
   () => props.config.GEETEST_CAPTCHA_ID,
   () => {
     initGeeTest();
-  },
-);
-watch(
-  () => props.config.CAP_API_ENDPOINT,
-  () => {
-    initCap();
   },
 );
 watch(captchaProvider, () => {
@@ -1068,6 +1078,11 @@ onUnmounted(() => {
   right: 0;
   bottom: -75px;
   z-index: 1;
+}
+.twikoo .tk-cap-frame {
+  width: 280px;
+  height: 80px;
+  border: 0;
 }
 .twikoo .tk-turnstile {
   display: flex;

@@ -27,7 +27,7 @@ import { VERSION } from "@twikoojs/shared";
 import { TwikooError, setAppState, getAppState } from "../src/utils/api";
 import { t } from "../src/utils";
 import { clearAll, emit as busEmit, EVENT_CONFIG_UPDATED } from "../src/utils/bus";
-import { setServerConfig } from "../src/utils/state";
+import { getServerConfig, setServerConfig } from "../src/utils/state";
 import type { CommentDto } from "../src/types";
 
 /** 评论 DTO 构造器（只填测试关心的字段） */
@@ -77,7 +77,7 @@ function useFakeTcb(
         /** 函数形 handler 可读取 payload 并自行决定响应 */
         const result =
           typeof handler === "function"
-            ? (handler as (data: Record<string, unknown>) => unknown)(params.data ?? {})
+            ? await (handler as (data: Record<string, unknown>) => unknown)(params.data ?? {})
             : (handler ?? { code: 0 });
         return { result };
       },
@@ -627,6 +627,29 @@ describe("TkComments", () => {
       }
     },
   );
+  it("迟到的 GET_CONFIG 不覆盖较新配置", async () => {
+    let resolveOld!: (result: unknown) => void;
+    const old = new Promise((resolve) => {
+      resolveOld = resolve;
+    });
+    useFakeTcb({
+      GET_CONFIG: vi
+        .fn()
+        .mockReturnValueOnce(old)
+        .mockReturnValue({ config: { SITE_NAME: "新配置" } }),
+      COMMENT_GET: { data: [], count: 0 },
+    });
+    const wrapper = mount(TkComments);
+    busEmit(EVENT_CONFIG_UPDATED);
+    await flushPromises();
+    resolveOld({ config: { SITE_NAME: "旧配置" } });
+    await flushPromises();
+    expect(wrapper.getComponent(TkSubmit).props()).toMatchObject({
+      config: { SITE_NAME: "新配置" },
+    });
+    expect(getServerConfig().SITE_NAME).toBe("新配置");
+    wrapper.unmount();
+  });
   it("空列表渲染空态与总数", async () => {
     useFakeTcb({
       GET_CONFIG: { code: 0, config: {} },

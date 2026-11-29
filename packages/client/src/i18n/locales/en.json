@@ -85,6 +85,7 @@
   "ADMIN_CONFIG_ITEM_TURNSTILE_SECRET_KEY": "Turnstile CAPTCHA Secret Key",
   "ADMIN_CONFIG_ITEM_GEETEST_CAPTCHA_ID": "GeeTest CAPTCHA ID. Get from: https://console.geetest.com/sensbot/management",
   "ADMIN_CONFIG_ITEM_GEETEST_CAPTCHA_KEY": "GeeTest CAPTCHA Key",
+  "ADMIN_CONFIG_ITEM_CAP_WASM_URL": "Full URL of cap_wasm_bg.wasm. Leave blank to use the default source.",
   "ADMIN_CONFIG_ITEM_CAP_API_ENDPOINT": "Cap CAPTCHA API endpoint. Leave empty for built-in Cap (no extra server). External Standalone format: https://<instance_url>/<site_key>/",
   "ADMIN_CONFIG_ITEM_CAP_SECRET_KEY": "Cap Secret Key (external Standalone only; leave empty for built-in)",
   "ADMIN_CONFIG_ITEM_QCLOUD_SECRET_ID": "Tencent Cloud secret id for spam detection. When Tencent Cloud and Akismet are set at the same time, only Tencent Cloud will take effect. Register: https://twikoo.js.org/cms.html",

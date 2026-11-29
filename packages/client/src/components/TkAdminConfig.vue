@@ -639,6 +639,13 @@ function createSettings(): SettingGroup[] {
           showIf: showCaptchaProvider("Cap"),
         },
         {
+          key: "CAP_WASM_URL",
+          desc: t("ADMIN_CONFIG_ITEM_CAP_WASM_URL"),
+          ph: `${EXAMPLE()}https://cdn.example.com/cap/cap_wasm_bg.wasm`,
+          value: "",
+          showIf: showCaptchaProvider("Cap"),
+        },
+        {
           key: "CAP_SECRET_KEY",
           desc: t("ADMIN_CONFIG_ITEM_CAP_SECRET_KEY"),
           ph: `${EXAMPLE()}仅外部 Cap 需要；内嵌模式可留空`,

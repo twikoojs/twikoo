@@ -56,6 +56,7 @@ export function getPublicConfig(config: ConfigData, isAdminUser: boolean): TkRes
 
   // Cap：有外部 endpoint 则下发；否则标记 builtin，前端走 twikoo 事件代理
   if (config.CAPTCHA_PROVIDER === "Cap") {
+    if (config.CAP_WASM_URL) baseConfig.CAP_WASM_URL = config.CAP_WASM_URL;
     if (config.CAP_API_ENDPOINT) {
       baseConfig.CAP_API_ENDPOINT = config.CAP_API_ENDPOINT;
     } else {
@@ -110,6 +111,14 @@ export async function setConfig(options: {
   const { newConfig, isAdminUser, saveConfig } = options;
   if (!isAdminUser) {
     return { code: RES_CODE.NEED_LOGIN, message: "请先登录" };
+  }
+  if (newConfig.CAP_WASM_URL !== undefined) {
+    const value = newConfig.CAP_WASM_URL;
+    const url = typeof value === "string" ? value.trim() : null;
+    if (url === null || (url && (!/^https?:\/\//i.test(url) || !URL.canParse(url)))) {
+      return { code: RES_CODE.FAIL, message: "CAP_WASM_URL 请填写完整的 HTTP(S) 地址或留空" };
+    }
+    newConfig.CAP_WASM_URL = url;
   }
   await saveConfig(newConfig);
   return { code: RES_CODE.SUCCESS };

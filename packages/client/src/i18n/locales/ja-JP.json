@@ -85,6 +85,7 @@
   "ADMIN_CONFIG_ITEM_TURNSTILE_SECRET_KEY": "Turnstile CAPTCHAのシークレットキー",
   "ADMIN_CONFIG_ITEM_GEETEST_CAPTCHA_ID": "GeeTest CAPTCHA ID. 参照: https://console.geetest.com/sensbot/management",
   "ADMIN_CONFIG_ITEM_GEETEST_CAPTCHA_KEY": "GeeTest CAPTCHA Key",
+  "ADMIN_CONFIG_ITEM_CAP_WASM_URL": "cap_wasm_bg.wasm ファイルの完全な URL。空欄の場合は既定の配信元を使用します。",
   "ADMIN_CONFIG_ITEM_CAP_API_ENDPOINT": "Cap CAPTCHA API Endpoint。空欄で内蔵 Cap を使用（追加サーバー不要）。外部 Standalone 形式: https://<instance_url>/<site_key>/",
   "ADMIN_CONFIG_ITEM_CAP_SECRET_KEY": "Cap Secret Key（外部 Standalone のみ。内蔵時は空欄可）",
   "ADMIN_CONFIG_ITEM_QCLOUD_SECRET_ID": "Tencent CloudのシークレットID。スパムコメントの検出に使用されます。同時にTencent CloudとAkismetを設定した場合、Tencent Cloudのみが有効になります。登録：https://twikoo.js.org/cms.html",

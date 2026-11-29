@@ -26,7 +26,7 @@ import TwikooApp from "../src/App.vue";
 import { VERSION } from "@twikoojs/shared";
 import { TwikooError, setAppState, getAppState } from "../src/utils/api";
 import { t } from "../src/utils";
-import { clearAll } from "../src/utils/bus";
+import { clearAll, emit as busEmit, EVENT_CONFIG_UPDATED } from "../src/utils/bus";
 import { setServerConfig } from "../src/utils/state";
 import type { CommentDto } from "../src/types";
 
@@ -590,6 +590,43 @@ describe("评论图片放大", () => {
 });
 
 describe("TkComments", () => {
+  it.each([undefined, "https://host.example/cap.wasm"])(
+    "加载 Widget 前设置 WASM 来源，清空配置后恢复原值 %s",
+    async (original) => {
+      const url = "https://cdn.example.com/cap_wasm_bg.wasm";
+      let wasmUrl = url;
+      const win = window as Window & { CAP_CUSTOM_WASM_URL?: string };
+      vi.stubGlobal("CAP_CUSTOM_WASM_URL", original);
+      const sources: Array<string | undefined> = [];
+      vi.spyOn(document.head, "appendChild").mockImplementation((node) => {
+        if (node instanceof HTMLScriptElement) sources.push(win.CAP_CUSTOM_WASM_URL);
+        return node;
+      });
+      useFakeTcb({
+        /** 模拟面板保存后重新下发公开配置。 */
+        GET_CONFIG: () => ({
+          config: {
+            CAPTCHA_PROVIDER: "Cap",
+            CAP_API_ENDPOINT: "https://cap.example/",
+            CAP_WASM_URL: wasmUrl,
+          },
+        }),
+        COMMENT_GET: { data: [], count: 0 },
+      });
+      const wrapper = mount(TkComments);
+      try {
+        await flushPromises();
+        expect(sources).toEqual([url]);
+        wasmUrl = "";
+        busEmit(EVENT_CONFIG_UPDATED);
+        await flushPromises();
+        expect(win.CAP_CUSTOM_WASM_URL).toBe(original);
+      } finally {
+        wrapper.unmount();
+        vi.unstubAllGlobals();
+      }
+    },
+  );
   it("空列表渲染空态与总数", async () => {
     useFakeTcb({
       GET_CONFIG: { code: 0, config: {} },

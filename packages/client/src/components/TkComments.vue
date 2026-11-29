@@ -110,7 +110,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from "vue";
+import { onMounted, onUnmounted, ref, watchEffect } from "vue";
 import TkComment from "./TkComment.vue";
 import TkSubmit from "./TkSubmit.vue";
 import TkButton from "../components/TkButton.vue";
@@ -155,6 +155,20 @@ const loadingMore = ref(false);
 const error = ref<TwikooError | null>(null);
 /** 公开配置 */
 const config = ref<ServerConfig>({});
+/** 在子组件加载 Cap Widget 之前指定 WASM 来源；清空或卸载时恢复宿主页面的设置。 */
+watchEffect((onCleanup) => {
+  const url = config.value.CAP_WASM_URL;
+  if (config.value.CAPTCHA_PROVIDER !== "Cap" || typeof url !== "string" || !url) return;
+  const win = window as Window & { CAP_CUSTOM_WASM_URL?: string };
+  const previous = win.CAP_CUSTOM_WASM_URL;
+  win.CAP_CUSTOM_WASM_URL = url;
+  onCleanup(() => {
+    if (win.CAP_CUSTOM_WASM_URL !== url) return;
+    if (previous === undefined) delete win.CAP_CUSTOM_WASM_URL;
+    else win.CAP_CUSTOM_WASM_URL = previous;
+  });
+});
+
 /** 评论列表（主楼 + 归组回复） */
 const comments = ref<CommentDto[]>([]);
 /** 是否还有更多（`more` 标志） */

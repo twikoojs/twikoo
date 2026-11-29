@@ -169,6 +169,9 @@ watchEffect((onCleanup) => {
   });
 });
 
+/** 仅接受最后一次配置请求；评论列表有独立的请求序号。 */
+let configRequestVersion = 0;
+
 /** 评论列表（主楼 + 归组回复） */
 const comments = ref<CommentDto[]>([]);
 /** 是否还有更多（`more` 标志） */
@@ -194,8 +197,10 @@ const searchInputRef = ref<{ focus(): void }>();
 
 /** 拉取公开配置并写入共享 serverConfig（1.x initConfig 对齐；失败仅告警不阻断列表加载） */
 async function initConfig(): Promise<void> {
+  const version = ++configRequestVersion;
   try {
     const res = await call(getAppState().tcb, "GET_CONFIG");
+    if (version !== configRequestVersion) return;
     const result = getResponse(res) as { config?: ServerConfig };
     if (result.config) {
       config.value = result.config;
@@ -433,6 +438,7 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  ++configRequestVersion;
   busOff(EVENT_CONFIG_UPDATED, onConfigUpdated);
   busOff(EVENT_CONFIG_UPDATED, onConfigRefresh);
 });

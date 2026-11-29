@@ -77,6 +77,22 @@ describe("BlobKvDatabase 平台语义", () => {
     await expect(db.capGet("no-such-key")).resolves.toBeNull();
   });
 
+  it("旧配置仍可读，两个请求的增量保存不会覆盖彼此或未修改的字段", async () => {
+    const store = new MemoryBlobStore();
+    await store.setJSON("config:main", { ADMIN_PASS: "hash", CAP_WASM_URL: "旧值" });
+    const first = new BlobKvDatabase(store);
+    const second = new BlobKvDatabase(store);
+    await Promise.all([
+      first.saveConfig({ CAP_WASM_URL: "" }),
+      second.saveConfig({ SITE_NAME: "新站名" }),
+    ]);
+    expect(await new BlobKvDatabase(store).getConfig()).toEqual({
+      ADMIN_PASS: "hash",
+      CAP_WASM_URL: "",
+      SITE_NAME: "新站名",
+    });
+  });
+
   it("comments:all 进程内缓存：读取走缓存；变更强制回源后写回并刷新缓存", async () => {
     const store = new MemoryBlobStore();
     const db = new BlobKvDatabase(store);

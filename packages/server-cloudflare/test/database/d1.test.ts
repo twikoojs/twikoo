@@ -338,6 +338,19 @@ describe("D1Database · 计数与配置", () => {
     expect(await db.getConfig()).toEqual({ ADMIN_PASS: "hash", SITE_URL: "https://b", X: 1 });
   });
 
+  it("config：两个请求并发保存不同字段不会互相覆盖", async () => {
+    const { db, binding } = await makeDb();
+    const other = new D1Database(binding);
+    await Promise.all([
+      db.saveConfig({ CAP_WASM_URL: "https://cdn.example/cap.wasm" }),
+      other.saveConfig({ SITE_NAME: "twikoo" }),
+    ]);
+    expect(await db.getConfig()).toEqual({
+      CAP_WASM_URL: "https://cdn.example/cap.wasm",
+      SITE_NAME: "twikoo",
+    });
+  });
+
   it("config：脏 JSON 返回 null（pipeline 会降级为空配置，不能抛）", async () => {
     const binding = createSqliteD1(`CREATE TABLE config (value TEXT NOT NULL); INSERT INTO config (value) VALUES ('{oops');`);
     const db = new D1Database(binding);

@@ -96,39 +96,41 @@ export const MIGRATION_STATEMENTS: string[] = [
   `ALTER TABLE "comment" ADD COLUMN "extra" TEXT NOT NULL DEFAULT '{}'`,
 ];
 
-/** 已完成建表的绑定（同一 isolate 内只需建一次；WeakMap 不阻止绑定被回收） */
-let readyBindings = new WeakMap<object, Promise<void>>();
+/** 已完成建表的绑定（同一 isolate 内只需建一次；WeakSet 不阻止绑定被回收） */
+let readyBindings = new WeakSet<object>();
 
 /**
- * 执行建表 + 升级（幂等，同一绑定对象只跑一次；失败不缓存，下次请求重试）。
+ * 执行建表 + 升级（幂等；同一绑定对象成功一次后不再执行；失败不缓存，下次请求重试）。
+ *
+ * **只缓存「已成功」，不缓存进行中的 promise。** Workers 里 promise 归属创建它的请求：
+ * 该请求结束（客户端断开、请求被取消）时，它发起的 D1 调用随之作废，promise 永远不会
+ * settle。若把这个 promise 放进模块级缓存，同一 isolate 后续的每个请求都会去等一个
+ * 已死请求的 promise，运行时直接报错（`handle_cross_request_promise_resolution`：
+ * "This promise was created by a request that has since ended..."），
+ * 直到 isolate 被回收为止。
+ *
+ * 因此每个请求只等自己的语句；冷启动时并发的首批请求可能各跑一遍建表，
+ * 这是安全的：建表语句全部 `IF NOT EXISTS`，`ALTER` 失败即忽略。
  * @param db D1 绑定
  */
-export function ensureSchema(db: D1DatabaseLike): Promise<void> {
-  const cached = readyBindings.get(db);
-  if (cached) return cached;
-  const running = (async () => {
-    for (const statement of SCHEMA_STATEMENTS) {
+export async function ensureSchema(db: D1DatabaseLike): Promise<void> {
+  if (readyBindings.has(db)) return;
+  for (const statement of SCHEMA_STATEMENTS) {
+    await db.prepare(statement).run();
+  }
+  for (const statement of MIGRATION_STATEMENTS) {
+    try {
       await db.prepare(statement).run();
+    } catch {
+      // 列已存在（1.x 库已升级 / 新装库本就有该列）：无需处理
     }
-    for (const statement of MIGRATION_STATEMENTS) {
-      try {
-        await db.prepare(statement).run();
-      } catch {
-        // 列已存在（1.x 库已升级 / 新装库本就有该列）：无需处理
-      }
-    }
-  })().catch((e: unknown) => {
-    // 建表失败不能留在缓存里，否则整个 isolate 生命周期内都恢复不了
-    readyBindings.delete(db);
-    throw e;
-  });
-  readyBindings.set(db, running);
-  return running;
+  }
+  readyBindings.add(db);
 }
 
 /**
  * 清空建表缓存（测试复位用：模块级缓存会在用例之间串味）。
  */
 export function resetSchemaCache(): void {
-  readyBindings = new WeakMap<object, Promise<void>>();
+  readyBindings = new WeakSet<object>();
 }

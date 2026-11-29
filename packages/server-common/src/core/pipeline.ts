@@ -92,29 +92,28 @@ export function allowCors(request: TkRequest, config: ConfigData): Record<string
   };
 }
 
-/** 错误路径共用进行中的配置读取，避免并发拒绝请求堆积查询。 */
-const pendingCorsConfig = new WeakMap<Database, Promise<ConfigData | null>>();
-
-/** 错误响应只读取已有数据库的配置，最多等待 100ms；失败或超时不放行跨域，也不改变原错误。 */
+/**
+ * 错误响应只读取已有数据库的配置，最多等待 100ms；失败或超时不放行跨域，也不改变原错误。
+ *
+ * 每个请求各读各的，不跨请求共享进行中的读取：Cloudflare Workers 里 promise 归属
+ * 创建它的请求，那个请求先结束（例如这里 100ms 超时后已返回）时 promise 永远不会
+ * settle，后续请求再去等它会直接报错（`handle_cross_request_promise_resolution`）。
+ * 正常管线本来就每个请求读一次配置，错误路径各读一次并不更重。
+ */
 export async function allowCorsForError(
   request: TkRequest,
   database: Database,
 ): Promise<Record<string, string>> {
   if (!request.headers.origin) return {};
-  let pending = pendingCorsConfig.get(database);
-  if (!pending) {
-    pending = (async () => {
-      try {
-        // 未就绪的数据库直接读取失败，避免并发初始化及失败后的重复连接。
-        return (await database.getConfig()) ?? {};
-      } catch (e) {
-        console.error("Twikoo CORS configuration failed:", e);
-        return null;
-      }
-    })();
-    pendingCorsConfig.set(database, pending);
-    void pending.then(() => pendingCorsConfig.delete(database));
-  }
+  const pending = (async (): Promise<ConfigData | null> => {
+    try {
+      // 未就绪的数据库直接读取失败，避免并发初始化及失败后的重复连接。
+      return (await database.getConfig()) ?? {};
+    } catch (e) {
+      console.error("Twikoo CORS configuration failed:", e);
+      return null;
+    }
+  })();
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const config = await Promise.race([

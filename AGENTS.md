@@ -237,7 +237,7 @@ flowchart LR
 
 1. **在 GitHub 网页创建 Release**（tag 即版本号；勾选 pre-release → npm `beta` dist-tag、Docker `beta` 通道 tag）
 2. `release: published` 触发 `publish.yml`：版本格式 → 所有包基线 → **单调性**（新版本必须大于已发布的最高同线版本）→ 未发布过
-3. `publish`（无需按依赖关系分批），随后 `verify` 确认所有包都在 npm 可见
+3. `publish`（无需按依赖关系分批），随后 `verify` 确认所有包**版本可见且 tarball 可下载**（两者是 npm 上不同的 CDN 对象，传播不同步，只查版本可见挡不住 Docker 的 `npm install` 404）
 4. `publish-docker`（通道 tag 与 npm dist-tag 同源：预发布推 `imaegoo/twikoo:beta`、正式版推 `:latest`，两种情况都另推精确版本号 tag；**`arm32v7` 只在正式版发布**）
 5. `publish-pkg`（SEA 产物用 `gh release upload` 挂到**已有** Release）
 6. 发布脚本：`scripts/release-set-version.mjs`（基线校验 / 覆写）、`release-version-check.mjs`（单调性 / 未发布过）、`verify-npm.mjs`（可见性 gate）

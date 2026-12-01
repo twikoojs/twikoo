@@ -85,6 +85,7 @@
   "ADMIN_CONFIG_ITEM_TURNSTILE_SECRET_KEY": "Turnstile CAPTCHA Secret Key",
   "ADMIN_CONFIG_ITEM_GEETEST_CAPTCHA_ID": "GeeTest CAPTCHA ID. 발급처: https://console.geetest.com/sensbot/management",
   "ADMIN_CONFIG_ITEM_GEETEST_CAPTCHA_KEY": "GeeTest CAPTCHA Key",
+  "ADMIN_CONFIG_ITEM_CAP_WASM_URL": "cap_wasm_bg.wasm 파일의 전체 URL입니다. 비워 두면 기본 주소를 사용합니다.",
   "ADMIN_CONFIG_ITEM_CAP_API_ENDPOINT": "Cap CAPTCHA API Endpoint. 비우면 내장 Cap 사용(추가 서버 불필요). 외부 Standalone 형식: https://<instance_url>/<site_key>/",
   "ADMIN_CONFIG_ITEM_CAP_SECRET_KEY": "Cap Secret Key (외부 Standalone 전용; 내장 모드는 비워둠)",
   "ADMIN_CONFIG_ITEM_QCLOUD_SECRET_ID": "Tencent Cloud secret id (스팸 감지용). Tencent Cloud와 Akismet 동시 설정 시 Tencent Cloud만 적용. 등록: https://twikoo.js.org/cms.html",

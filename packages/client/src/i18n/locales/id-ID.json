@@ -85,6 +85,7 @@
   "ADMIN_CONFIG_ITEM_TURNSTILE_SECRET_KEY": "Kunci Rahasia Turnstile CAPTCHA",
   "ADMIN_CONFIG_ITEM_GEETEST_CAPTCHA_ID": "GeeTest CAPTCHA ID. Dapatkan dari: https://console.geetest.com/sensbot/management",
   "ADMIN_CONFIG_ITEM_GEETEST_CAPTCHA_KEY": "Kunci GeeTest CAPTCHA",
+  "ADMIN_CONFIG_ITEM_CAP_WASM_URL": "URL lengkap file cap_wasm_bg.wasm. Kosongkan untuk menggunakan sumber bawaan.",
   "ADMIN_CONFIG_ITEM_CAP_API_ENDPOINT": "Endpoint API Cap CAPTCHA. Kosongkan = Cap bawaan (tanpa server ekstra). Standalone eksternal: https://<instance_url>/<site_key>/",
   "ADMIN_CONFIG_ITEM_CAP_SECRET_KEY": "Cap Secret Key (hanya Standalone eksternal; kosongkan untuk bawaan)",
   "ADMIN_CONFIG_ITEM_QCLOUD_SECRET_ID": "ID rahasia Tencent Cloud untuk deteksi spam komentar. Jika Tencent Cloud dan Akismet diatur bersamaan, hanya Tencent Cloud yang berlaku. Daftar: https://twikoo.js.org/cms.html",

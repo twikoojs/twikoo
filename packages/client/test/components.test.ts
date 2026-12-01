@@ -26,8 +26,8 @@ import TwikooApp from "../src/App.vue";
 import { VERSION } from "@twikoojs/shared";
 import { TwikooError, setAppState, getAppState } from "../src/utils/api";
 import { t } from "../src/utils";
-import { clearAll } from "../src/utils/bus";
-import { setServerConfig } from "../src/utils/state";
+import { clearAll, emit as busEmit, EVENT_CONFIG_UPDATED } from "../src/utils/bus";
+import { getServerConfig, setServerConfig } from "../src/utils/state";
 import type { CommentDto } from "../src/types";
 
 /** 评论 DTO 构造器（只填测试关心的字段） */
@@ -77,7 +77,7 @@ function useFakeTcb(
         /** 函数形 handler 可读取 payload 并自行决定响应 */
         const result =
           typeof handler === "function"
-            ? (handler as (data: Record<string, unknown>) => unknown)(params.data ?? {})
+            ? await (handler as (data: Record<string, unknown>) => unknown)(params.data ?? {})
             : (handler ?? { code: 0 });
         return { result };
       },
@@ -590,6 +590,92 @@ describe("评论图片放大", () => {
 });
 
 describe("TkComments", () => {
+  it("并存的 Cap 表单各自加载 WASM，先卸载或清空其中一个不影响宿主和另一个", async () => {
+    const host = "https://host.example/cap.wasm";
+    const a = "https://a.example/cap.wasm";
+    const b = "https://b.example/cap.wasm";
+    const config = { CAPTCHA_PROVIDER: "Cap", CAP_API_ENDPOINT: "https://cap.example/" };
+    const { settings } = (window as unknown as import("happy-dom").Window).happyDOM;
+    const previous = {
+      enableIframePageLoading: settings.enableIframePageLoading,
+      handleDisabledFileLoadingAsSuccess: settings.handleDisabledFileLoadingAsSuccess,
+    };
+    // 允许 about:blank iframe；通过 load 事件模拟脚本就绪，不访问 CDN。
+    settings.enableIframePageLoading = true;
+    settings.handleDisabledFileLoadingAsSuccess = true;
+    vi.stubGlobal("CAP_CUSTOM_WASM_URL", host);
+    vi.stubGlobal("Cap", {}); // 留空时复用宿主 Widget
+    const submit = vi.fn().mockReturnValue({ id: "ok" });
+    useFakeTcb({ COMMENT_SUBMIT: submit });
+    localStorage.setItem("twikoo", JSON.stringify({ nick: "访客", mail: "guest@example.com" }));
+    const first = mount(TkSubmit, {
+      attachTo: document.body,
+      props: { config: { ...config, CAP_WASM_URL: a } },
+    });
+    const second = mount(TkSubmit, {
+      attachTo: document.body,
+      props: { config: { ...config, CAP_WASM_URL: b } },
+    });
+    try {
+      await flushPromises();
+      const winA = first.get<HTMLIFrameElement>("iframe").element.contentWindow;
+      const winB = second.get<HTMLIFrameElement>("iframe").element.contentWindow as Window &
+        typeof globalThis;
+      expect(winA).toHaveProperty("CAP_CUSTOM_WASM_URL", a);
+      expect(winB).toHaveProperty("CAP_CUSTOM_WASM_URL", b);
+      expect(winA?.document.head.querySelector("script")?.src).toContain("@cap.js/widget");
+      expect(winB.document.head.querySelector("script")?.src).toContain("@cap.js/widget");
+      winB.customElements.define(
+        "cap-widget",
+        class extends winB.HTMLElement {
+          /** 用求解所在窗口的 WASM 地址代替 token。 */
+          async solve() {
+            return {
+              success: true,
+              token: Reflect.get(this.ownerDocument.defaultView!, "CAP_CUSTOM_WASM_URL"),
+            };
+          }
+        },
+      );
+      first.unmount();
+      await second.get("textarea").setValue("测试并存表单");
+      await second.get(".tk-send").trigger("click");
+      await flushPromises();
+      expect(submit).toHaveBeenCalledWith(expect.objectContaining({ capToken: b }));
+      await second.setProps({ config: { ...config, CAP_WASM_URL: "" } } as never);
+      expect(second.find("iframe").exists()).toBe(false);
+      expect(window).toHaveProperty("CAP_CUSTOM_WASM_URL", host);
+    } finally {
+      if (first.exists() && first.element.isConnected) first.unmount();
+      second.unmount();
+      Object.assign(settings, previous);
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("迟到的 GET_CONFIG 不覆盖较新配置", async () => {
+    let resolveOld!: (result: unknown) => void;
+    const old = new Promise((resolve) => {
+      resolveOld = resolve;
+    });
+    useFakeTcb({
+      GET_CONFIG: vi
+        .fn()
+        .mockReturnValueOnce(old)
+        .mockReturnValue({ config: { SITE_NAME: "新配置" } }),
+      COMMENT_GET: { data: [], count: 0 },
+    });
+    const wrapper = mount(TkComments);
+    busEmit(EVENT_CONFIG_UPDATED);
+    await flushPromises();
+    resolveOld({ config: { SITE_NAME: "旧配置" } });
+    await flushPromises();
+    expect(wrapper.getComponent(TkSubmit).props()).toMatchObject({
+      config: { SITE_NAME: "新配置" },
+    });
+    expect(getServerConfig().SITE_NAME).toBe("新配置");
+    wrapper.unmount();
+  });
   it("空列表渲染空态与总数", async () => {
     useFakeTcb({
       GET_CONFIG: { code: 0, config: {} },

@@ -85,6 +85,7 @@
   "ADMIN_CONFIG_ITEM_TURNSTILE_SECRET_KEY": "Turnstile 验证码的密钥",
   "ADMIN_CONFIG_ITEM_GEETEST_CAPTCHA_ID": "极验验证码的 Captcha ID。申请地址: https://console.geetest.com/sensbot/management",
   "ADMIN_CONFIG_ITEM_GEETEST_CAPTCHA_KEY": "极验验证码的 Captcha Key",
+  "ADMIN_CONFIG_ITEM_CAP_WASM_URL": "cap_wasm_bg.wasm 文件的完整 URL。留空使用默认来源。",
   "ADMIN_CONFIG_ITEM_CAP_API_ENDPOINT": "Cap 验证码 API 端点。留空则使用内嵌 Cap（无需额外部署）；外部 Standalone 格式：https://<实例地址>/<site_key>/",
   "ADMIN_CONFIG_ITEM_CAP_SECRET_KEY": "Cap Secret Key（仅外部 Standalone 需要；内嵌模式可留空）",
   "ADMIN_CONFIG_ITEM_QCLOUD_SECRET_ID": "腾讯云 secret id，用于垃圾评论检测。同时设置腾讯云和 Akismet 时，只有腾讯云会生效。注册：https://twikoo.js.org/cms.html",

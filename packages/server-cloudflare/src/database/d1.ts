@@ -612,17 +612,16 @@ export class D1Database implements Database {
     }
   }
 
-  /** 配置：保存（合并语义：1.x / BlobKV 的 `{ ...current, ...config }` 对齐） */
+  /** 配置：在数据库内原子合并到既有单行；兼容 1.x 无显式主键的表。 */
   async saveConfig(config: ConfigData): Promise<void> {
-    const merged: ConfigData = { ...((await this.getConfig()) ?? {}), ...config };
-    const json = JSON.stringify(merged);
-    // 1.x 的 config 表是「单行无主键」：先保证有行，再整表覆盖。
-    // 刻意不用 `run()` 的 meta.changes 判断（D1 与测试替身对它的填充强度不一致）
     await this.stmt(
-      `INSERT INTO "config" ("value") SELECT ? WHERE NOT EXISTS (SELECT 1 FROM "config")`,
-      [json],
+      `INSERT INTO "config" (rowid, "value")
+       VALUES (COALESCE((SELECT rowid FROM "config" LIMIT 1), 1), ?)
+       ON CONFLICT(rowid) DO UPDATE SET "value" = json_patch(
+         CASE WHEN json_valid("value") THEN "value" ELSE '{}' END, excluded."value"
+       )`,
+      [JSON.stringify(config)],
     ).run();
-    await this.stmt(`UPDATE "config" SET "value" = ?`, [json]).run();
   }
 
   /** 验证码：按 key 读取（无值返回 null） */

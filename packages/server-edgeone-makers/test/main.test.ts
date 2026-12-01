@@ -9,12 +9,10 @@ import { existsSync } from "node:fs";
 import { getNodemailer, resetCustomLibs } from "@twikoojs/common";
 import { createEoMakersFunc, eoCapabilities, fromTkResponse, prepareEoRuntime } from "../src/main";
 import type { EoEventLike } from "../src/main";
-import type { TkResponse } from "@twikoojs/common";
+import type { BlobKvStoreLike, TkResponse } from "@twikoojs/common";
 
 /** 内存 Blob KV store（JSON 往返模拟持久化） */
-function makeStore(): {
-  store: Parameters<typeof createEoMakersFunc>[0] extends { store?: infer S } ? S : never;
-} {
+function makeStore(): { store: BlobKvStoreLike } {
   const map = new Map<string, string>();
   return {
     store: {
@@ -36,7 +34,12 @@ function makeStore(): {
       async delete(key: string): Promise<void> {
         map.delete(key);
       },
-    } as never,
+      /** 列举匹配前缀的配置字段或数据键。 */
+      async list({ prefix = "" } = {}) {
+        const keys = [...map.keys()].filter((key) => key.startsWith(prefix));
+        return { blobs: keys.map((key) => ({ key })) };
+      },
+    },
   };
 }
 

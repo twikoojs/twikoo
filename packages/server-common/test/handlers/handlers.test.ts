@@ -591,6 +591,25 @@ describe("GET_CONFIG / GET_CONFIG_FOR_ADMIN / SET_CONFIG", () => {
     expect((res.body.config as Record<string, unknown>).SHOW_IMAGE).toBe("true");
   });
 
+  it("Cap：保存 WASM 地址后仅对 Cap 公开；清空后不再下发", async () => {
+    const url = "https://cdn.example.com/cap_wasm_bg.wasm";
+    const saved = await postAdmin({
+      event: "SET_CONFIG",
+      config: { CAPTCHA_PROVIDER: "Cap", CAP_WASM_URL: ` ${url} ` },
+    });
+    expect(saved.body.code).toBe(0);
+    expect((await post({ event: "GET_CONFIG" })).body.config).toMatchObject({
+      CAP_BUILTIN: true,
+      CAP_WASM_URL: url,
+    });
+    await postAdmin({ event: "SET_CONFIG", config: { CAPTCHA_PROVIDER: "Geetest" } });
+    expect((await post({ event: "GET_CONFIG" })).body.config).not.toHaveProperty("CAP_WASM_URL");
+    await postAdmin({ event: "SET_CONFIG", config: { CAPTCHA_PROVIDER: "Cap", CAP_WASM_URL: "" } });
+    expect((await post({ event: "GET_CONFIG" })).body.config).not.toHaveProperty("CAP_WASM_URL");
+    const invalid = await postAdmin({ event: "SET_CONFIG", config: { CAP_WASM_URL: "not a URL" } });
+    expect(invalid.body.code).toBe(RES_CODE.FAIL);
+  });
+
   it("admin happy/failure：全量配置摘除 CREDENTIALS；未登录 NEED_LOGIN", async () => {
     await adapters.database.saveConfig({ SMTP_PASS: "secret", CREDENTIALS: "cred" });
     const admin = await postAdmin({ event: "GET_CONFIG_FOR_ADMIN" });

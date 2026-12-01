@@ -85,6 +85,7 @@
   "ADMIN_CONFIG_ITEM_TURNSTILE_SECRET_KEY": "Turnstile CAPTCHA Secret Key",
   "ADMIN_CONFIG_ITEM_GEETEST_CAPTCHA_ID": "GeeTest CAPTCHA ID. Get from: https://console.geetest.com/sensbot/management",
   "ADMIN_CONFIG_ITEM_GEETEST_CAPTCHA_KEY": "GeeTest CAPTCHA Key",
+  "ADMIN_CONFIG_ITEM_CAP_WASM_URL": "cap_wasm_bg.wasm файлининг тўлиқ URL манзили. Стандарт манбадан фойдаланиш учун бўш қолдиринг.",
   "ADMIN_CONFIG_ITEM_CAP_API_ENDPOINT": "Cap CAPTCHA API endpoint. Leave empty for built-in Cap (no extra server). External Standalone format: https://<instance_url>/<site_key>/",
   "ADMIN_CONFIG_ITEM_CAP_SECRET_KEY": "Cap Secret Key (external Standalone only; leave empty for built-in)",
   "ADMIN_CONFIG_ITEM_QCLOUD_SECRET_ID": "Спамни аниқлаш учун Тенсент Слоуд махфий идентификатори. Тенсент Слоуд ва Акисмет бир вақтнинг ўзида ўрнатилганда, фақат Тенсент Слоуд кучга киради. Рўйхатдан ўтиш: https://twikoo.js.org/cms.html",

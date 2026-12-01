@@ -102,18 +102,30 @@ function resolveTarget(name, tag) {
  * 其余状态码与网络异常一律视为未就绪 —— gate 是「等它好」而不是「判它坏」，
  * 除超时外不应因单轮探测异常提前失败。
  *
+ * 刻意**接受**回退探测返回 200：若某镜像忽略 `Range` 而回整个包体，说明 tarball
+ * 确实存在且可下载，200 是合法的「就绪」信号。若按「必须是 206 才算命中」处理，
+ * 这类源上 gate 会永远等不到成功 —— 把洁癖置于正确性之上反而制造新故障。
+ * 为此发出的包体一律 `body.cancel()` 立即丢弃：只校验状态码，不读内容，
+ * 既避免无谓传输，也防止响应体一直占着连接不放。
+ *
  * @param url tarball 地址（空串直接判未就绪）
+ * @param timeoutMs 本次探测的超时上限（毫秒）；由调用方按剩余全局时间收窄，
+ *   避免临近截止时单次探测把整体墙钟拖过配置值
  * @returns 是否可下载
  */
-async function tarballReady(url) {
+async function tarballReady(url, timeoutMs = PROBE_TIMEOUT * 1000) {
   if (!url) return false;
-  const options = { signal: AbortSignal.timeout(PROBE_TIMEOUT * 1000) };
+  const options = { signal: AbortSignal.timeout(Math.max(1, timeoutMs)) };
   try {
     const res = await fetch(url, { ...options, method: "HEAD" });
+    /** HEAD 不应有响应体；防御性地立即丢弃 */
+    await res.body?.cancel().catch(() => {});
     if (res.status === 200 || res.status === 206) return true;
     // 少数镜像 / 代理不实现 HEAD：退化为只取首字节的范围请求
     if (res.status === 405 || res.status === 501) {
       const ranged = await fetch(url, { ...options, headers: { Range: "bytes=0-0" } });
+      /** 服务端可能忽略 Range 回整个包体：只认状态码，内容立刻丢弃 */
+      await ranged.body?.cancel().catch(() => {});
       return ranged.status === 200 || ranged.status === 206;
     }
     return false;
@@ -165,8 +177,16 @@ while (Date.now() < deadline) {
   const missingVersion = resolved
     .filter((item) => item.version !== version)
     .map((item) => item.name);
+  /**
+   * 探测超时按**剩余全局时间**收窄：临近截止时若仍允许跑满 PROBE_TIMEOUT，
+   * 单轮就能把整体墙钟拖过配置值（超时按墙钟计是本脚本的既定语义，见文件头）。
+   */
+  const probeBudget = Math.min(PROBE_TIMEOUT * 1000, deadline - Date.now());
   const probes = await Promise.all(
-    versionOk.map(async (item) => ({ name: item.name, ready: await tarballReady(item.tarball) })),
+    versionOk.map(async (item) => ({
+      name: item.name,
+      ready: await tarballReady(item.tarball, probeBudget),
+    })),
   );
   const missingTarball = probes.filter((item) => !item.ready).map((item) => item.name);
 
@@ -187,7 +207,9 @@ while (Date.now() < deadline) {
     .filter(Boolean)
     .join("；");
   console.log(`  ⏳ 已等 ${fmt(elapsed)} / 剩余 ${fmt(remain)}，${pending}`);
-  await sleep(INTERVAL);
+  /** 休眠同样按剩余时间截断，不在截止后多睡一个完整 INTERVAL */
+  const sleepBudget = Math.min(INTERVAL * 1000, deadline - Date.now());
+  if (sleepBudget > 0) await sleep(sleepBudget / 1000);
 }
 
 console.error(`✗ 超时 ${fmt(TIMEOUT)} 后仍有包不可用：${version} / tag=${tag}`);

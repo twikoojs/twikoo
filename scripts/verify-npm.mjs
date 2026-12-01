@@ -44,14 +44,40 @@
 import { execFileSync } from "node:child_process";
 import { PUBLISH_PACKAGES } from "./release-packages.mjs";
 
+/**
+ * 读取正整数环境变量。
+ *
+ * 非法值（负数 / 0 / 小数 / 非数字）**直接退出并说明原因**，而不是静默回落默认值：
+ * 这三个参数决定 gate 的等待时长，配错时的表现极具误导性 —— 例如
+ * `VERIFY_PROBE_TIMEOUT=-1` 会让每次探测只剩 1ms 超时、必然判未就绪，
+ * gate 于是「一切正常地」空等满一小时才失败，日志里看不出是配置问题。
+ *
+ * `AbortSignal.timeout()` 对负数 / 非整数会抛 `RangeError`，若不在此拦截，
+ * 异常路径还会绕过轮询逻辑直接终止脚本。
+ *
+ * @param name 环境变量名
+ * @param fallback 未设置时使用的默认值
+ * @returns 校验通过的正整数
+ */
+function positiveIntEnv(name, fallback) {
+  const raw = process.env[name];
+  if (raw === undefined || raw.trim() === "") return fallback;
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value <= 0) {
+    console.error(`✗ 环境变量 ${name} 必须是正整数，当前为 ${JSON.stringify(raw)}`);
+    process.exit(1);
+  }
+  return value;
+}
+
 /** 轮询总超时（秒，墙钟） */
-const TIMEOUT = parseInt(process.env.VERIFY_TIMEOUT ?? "", 10) || 3600;
+const TIMEOUT = positiveIntEnv("VERIFY_TIMEOUT", 3600);
 
 /** 轮询间隔（秒） */
-const INTERVAL = parseInt(process.env.VERIFY_INTERVAL ?? "", 10) || 15;
+const INTERVAL = positiveIntEnv("VERIFY_INTERVAL", 15);
 
 /** 单次 tarball 探测的超时（秒）；只发 HEAD，正常在 1s 内返回 */
-const PROBE_TIMEOUT = parseInt(process.env.VERIFY_PROBE_TIMEOUT ?? "", 10) || 30;
+const PROBE_TIMEOUT = positiveIntEnv("VERIFY_PROBE_TIMEOUT", 30);
 
 /** npm registry（CI 固定官方源） */
 const REGISTRY = process.env.NPM_REGISTRY ?? "https://registry.npmjs.org";

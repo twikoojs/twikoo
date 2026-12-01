@@ -6,7 +6,7 @@
 #   - 版本号不进入 git：仓库内所有发布包恒为 0.0.0，仅在本工作流中覆写后发布
 #
 # 发布顺序（**单阶段**：所有包一次性并行发布，不按依赖分批）：
-#   validate → publish（所有包矩阵，fail-fast）→ verify gate（所有包全部在 npm 可见）
+#   validate → publish（所有包矩阵，fail-fast）→ verify gate（所有包**版本可见且 tarball 可下载**）
 #   → docker → pkg SEA 产物上传到已有 Release
 #
 # 预发布与正式版走**同一套流程**，只有 tag 不同（都由「Set as a pre-release」决定）：
@@ -127,7 +127,7 @@ jobs:
         run: pnpm publish --provenance --no-git-checks --tag "$NPM_TAG"
 
   verify:
-    name: Gate · 10 个包在 npm 可见
+    name: Gate · 10 个包可安装（版本可见 + tarball 可下载）
     needs: [validate, publish]
     runs-on: ubuntu-latest
     steps:
@@ -154,7 +154,12 @@ jobs:
   #      `twikoo-vercel@latest` 仍解析到旧版本 —— 等于白重建。
   # 未配置 hook secret 时**跳过而非失败** —— 不阻塞发版主流程。
   #
-  # 依赖 `verify`（10 个包在 npm 可见）而不是 `publish`：只有包真的上线了才值得重建后端。
+  # 依赖 `verify`（10 个包可安装）而不是 `publish`：只有包真的上线了才值得重建后端。
+  #
+  # 注意 Deploy Hook 返回 2xx 只代表「构建已排队」（响应体 `{"job":{"state":"PENDING"}}`），
+  # **不代表 Vercel 侧 `npm install twikoo-vercel@latest` 成功** —— 构建阶段的失败在这里
+  # 看不到。这正是 `verify` 必须覆盖 tarball 可下载性的原因：后端装不上往往源于同一个
+  # npm 传播延迟，在 gate 里拦住比等 Vercel 构建静默失败更早、更可见。
   #
   # **只在稳定版发布时触发**：预发布走 `beta` dist-tag，而 Vercel 后端装的是
   # `twikoo-vercel@latest`（稳定版）—— 发 beta 时重建只会装回上一个稳定版，

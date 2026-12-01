@@ -65,7 +65,7 @@ describe("错误响应 CORS", () => {
     }
   });
 
-  it("配置读取挂起时有界等待并合并并发读取，但不初始化数据库", async () => {
+  it("配置读取挂起时有界等待，每个请求各自读取，且不初始化数据库", async () => {
     vi.useFakeTimers();
     const { database } = createMemoryAdapters();
     const blocked = vi
@@ -79,8 +79,30 @@ describe("错误响应 CORS", () => {
     ]);
     await vi.advanceTimersByTimeAsync(100);
     expect(await responses).toEqual([{}, {}]);
-    expect(blocked).toHaveBeenCalledTimes(1);
+    // 不跨请求共享进行中的读取（Workers 中 promise 归属创建它的请求）
+    expect(blocked).toHaveBeenCalledTimes(2);
     expect(init).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("前一个请求的配置读取永远挂起（请求已结束），后续请求仍能读到配置", async () => {
+    vi.useFakeTimers();
+    const { database } = createMemoryAdapters({
+      database: { CORS_ALLOW_ORIGIN: "https://allowed.example" },
+    });
+    const getConfig = database.getConfig.bind(database);
+    // 第一次读取模拟「发起它的请求已结束」：promise 永远不会 settle
+    vi.spyOn(database, "getConfig")
+      .mockImplementationOnce(() => new Promise<never>(() => {}))
+      .mockImplementation(getConfig);
+    const request = makeRequest({ headers: { origin: "https://allowed.example" } });
+    const first = allowCorsForError(request, database);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(await first).toEqual({});
+    const second = allowCorsForError(request, database);
+    // 旧实现会复用第一次挂起的读取，超时后返回 {}
+    await vi.advanceTimersByTimeAsync(100);
+    expect((await second)["Access-Control-Allow-Origin"]).toBe("https://allowed.example");
     expect(vi.getTimerCount()).toBe(0);
   });
 

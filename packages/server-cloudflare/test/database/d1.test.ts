@@ -130,6 +130,32 @@ describe("D1Database · 建表", () => {
     const ok = createSqliteD1();
     await expect(new D1Database(ok).init()).resolves.toBeUndefined();
   });
+
+  it("前一个请求的建表永远挂起（请求已结束），同一绑定的后续请求不受牵连", async () => {
+    resetSchemaCache();
+    const real = createSqliteD1();
+    let prepared = 0;
+    let stalled = true;
+    // 同一个绑定对象：第一次 init 的语句永远不 settle，模拟发起它的请求已被取消
+    const binding = {
+      prepare(sql: string) {
+        prepared++;
+        if (!stalled) return real.prepare(sql);
+        return { run: () => new Promise<never>(() => {}) } as unknown as ReturnType<SqliteD1["prepare"]>;
+      },
+    };
+    void new D1Database(binding).init();
+    await Promise.resolve();
+    stalled = false;
+    // 旧实现缓存了挂起的 promise，这里会一直等下去（Workers 里则直接报 code 1000）
+    await expect(new D1Database(binding).init()).resolves.toBeUndefined();
+    expect(await new D1Database(binding).getAllComments()).toEqual([]);
+    // 成功后才缓存：再 init 不再执行建表语句
+    const afterSuccess = prepared;
+    await new D1Database(binding).init();
+    expect(prepared).toBe(afterSuccess);
+    real.close();
+  });
 });
 
 describe("D1Database · 评论 CRUD", () => {

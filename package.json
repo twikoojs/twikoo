@@ -39,7 +39,7 @@
     "globals": "^17.14.0",
     "happy-dom": "^21.0.4",
     "jsdom": "~25.0.1",
-    "mongodb-memory-server": "^11.3.0",
+    "mongodb-memory-server": "^11.4.0",
     "prettier": "^3.10.1",
     "tsdown": "^0.23.7",
     "typescript": "^6.0.3",

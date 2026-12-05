@@ -343,22 +343,36 @@ async function noticeAtri(options: CommonOptions) {
 }
 
 /**
- * Turbo: https://sct.ftqq.com/
+ * Server 酱推送
+ * Max: https://doc.max.ft07.com/
  * V3: https://sc3.ft07.com/
+ * Turbo: https://sct.ftqq.com/
  */
 async function noticeServerChan(options: CommonOptions) {
   checkParameters(options, ["token", "content"]);
+  const token = options.token.trim();
+  if (!token) {
+    throw new Error("token is required");
+  }
   let url: string;
   let param: URLSearchParams;
-  if (options.token.startsWith("sctp")) {
-    const sctpMatch = options.token.match(/^sctp(\d+)t/);
+  if (token.startsWith("scx-")) {
+    const maxMatch = token.match(/^scx-([1-9][0-9]{0,19})-(.+)$/);
+    if (!maxMatch) throw new Error("invalid serverchan max token");
+    url = `https://${maxMatch[1]}.max.ft07.com`;
+    param = new URLSearchParams({
+      title: options.title || getTitle(options.content),
+      desp: options.content,
+    });
+  } else if (token.startsWith("sctp")) {
+    const sctpMatch = token.match(/^sctp(\d+)t/);
     if (!sctpMatch) throw new Error("invalid serverchan sctp token");
     url = `https://${sctpMatch[1]}.push.ft07.com/send`;
     param = new URLSearchParams({
       title: options.title || getTitle(options.content),
       desp: options.content,
     });
-  } else if (options.token.substring(0, 3).toLowerCase() === "sct") {
+  } else if (token.substring(0, 3).toLowerCase() === "sct") {
     url = "https://sctapi.ftqq.com";
     param = new URLSearchParams({
       title: options.title || getTitle(options.content),
@@ -371,7 +385,7 @@ async function noticeServerChan(options: CommonOptions) {
       desp: options.content,
     });
   }
-  const response = await httpPost(`${url}/${options.token}.send`, param.toString(), {
+  const response = await httpPost(`${url}/${token}.send`, param.toString(), {
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
   });
   return response.data;

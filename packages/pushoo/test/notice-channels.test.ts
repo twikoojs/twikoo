@@ -194,6 +194,89 @@ describe("pushoo 渠道请求构造", () => {
     expect(httpCalls[httpCalls.length - 1].url).toContain("sctapi.ftqq.com/SCT123ABC.send");
   });
 
+  // 验证 Server 酱 Max（scx-）路由、大小写保留与表单提交载荷
+  it("serverchan：scx- 前缀走 Server 酱 Max 端点并保留大小写与表单载荷", async () => {
+    const token = "scx-12345-AbCdEfGhIjKlMnOpQrStUvWx";
+    const result = await notice("serverchan", { ...base, token } as never);
+    expect(result.error).toBeUndefined();
+    expect(httpCalls).toHaveLength(1);
+    const call = httpCalls[0];
+    expect(call.url).toBe(`https://12345.max.ft07.com/${token}.send`);
+    expect(call.method).toBe("POST");
+    expect(call.headers).toMatchObject({
+      "Content-Type": "application/x-www-form-urlencoded",
+    });
+    const params = new URLSearchParams(String(call.body));
+    expect(params.get("title")).toBe("标题");
+    expect(params.get("desp")).toBe("正文内容");
+  });
+
+  // 验证 SendKey 首尾空白裁剪、20 位 uid 合法性及 URL 保留字符路径段编码
+  it("serverchan：token 前后空白自动裁剪，且 20 位 uid 与保留字符编码合法", async () => {
+    const token = "scx-12345678901234567890-AbCdEf";
+    const result = await notice("serverchan", { ...base, token: `  ${token} \n` } as never);
+    expect(result.error).toBeUndefined();
+    expect(httpCalls).toHaveLength(1);
+    expect(httpCalls[0].url).toBe(`https://12345678901234567890.max.ft07.com/${token}.send`);
+
+    httpCalls.length = 0;
+    const reserved = "scx-12345-a/b?c#d";
+    const reservedResult = await notice("serverchan", { ...base, token: reserved } as never);
+    expect(reservedResult.error).toBeUndefined();
+    expect(httpCalls).toHaveLength(1);
+    expect(httpCalls[0].url).toBe(
+      `https://12345.max.ft07.com/${encodeURIComponent(reserved)}.send`,
+    );
+  });
+
+  // 验证 Server 酱³（sctp）与 Turbo（SCT）端点向后兼容
+  it("serverchan：sctp 前缀走 Server 酱³ 端点，SCT 前缀走 Turbo 端点", async () => {
+    const sc3 = await notice("serverchan", { ...base, token: "sctp12345tAbCdEf" } as never);
+    expect(sc3.error).toBeUndefined();
+    expect(httpCalls[0].url).toBe("https://12345.push.ft07.com/send/sctp12345tAbCdEf.send");
+    expect(httpCalls[0].method).toBe("POST");
+    expect(new URLSearchParams(String(httpCalls[0].body)).get("title")).toBe("标题");
+    expect(new URLSearchParams(String(httpCalls[0].body)).get("desp")).toBe("正文内容");
+
+    const turbo = await notice("serverchan", { ...base, token: "SCT12345TAbCdEf" } as never);
+    expect(turbo.error).toBeUndefined();
+    expect(httpCalls[1].url).toBe("https://sctapi.ftqq.com/SCT12345TAbCdEf.send");
+    expect(httpCalls[1].method).toBe("POST");
+    expect(new URLSearchParams(String(httpCalls[1].body)).get("title")).toBe("标题");
+    expect(new URLSearchParams(String(httpCalls[1].body)).get("desp")).toBe("正文内容");
+  });
+
+  // 验证非法 scx- / sctp / 空白 token 精确返回脱敏错误且不回退旧域名
+  it("serverchan：非法 scx- / sctp token 显式报错、不回退且不泄露原始 token", async () => {
+    const invalidMaxTokens = [
+      "scx-0-abc",
+      "scx-abc-def",
+      "scx-1-",
+      "scx-1",
+      "scx-123456789012345678901-abc",
+    ];
+    for (const badToken of invalidMaxTokens) {
+      httpCalls.length = 0;
+      const result = await notice("serverchan", { ...base, token: badToken } as never);
+      expect(result.error).toBeInstanceOf(Error);
+      expect(httpCalls).toHaveLength(0);
+      expect(result.error?.message).toBe("invalid serverchan max token");
+    }
+
+    httpCalls.length = 0;
+    const badSctp = "sctp-invalid-SecretKey";
+    const sctpResult = await notice("serverchan", { ...base, token: badSctp } as never);
+    expect(sctpResult.error).toBeInstanceOf(Error);
+    expect(httpCalls).toHaveLength(0);
+    expect(sctpResult.error?.message).toBe("invalid serverchan sctp token");
+
+    httpCalls.length = 0;
+    const blankResult = await notice("serverchan", { ...base, token: "   " } as never);
+    expect(blankResult.error).toBeInstanceOf(Error);
+    expect(httpCalls).toHaveLength(0);
+    expect(blankResult.error?.message).toBe("token is required");
+  });
+
   it("bark：未配置的可选参数不发送（url= 沿用 1.x 保留）", async () => {
     await notice("bark", base as never);
     const url = decodeURIComponent(httpCalls[httpCalls.length - 1].url);

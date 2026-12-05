@@ -385,8 +385,9 @@ async function noticeServerChan(options: CommonOptions) {
       desp: options.content,
     });
   }
-  const response = await httpPost(`${url}/${token}.send`, param.toString(), {
+  const response = await httpPost(`${url}/${encodeURIComponent(token)}.send`, param.toString(), {
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    timeout: 15000,
   });
   return response.data;
 }

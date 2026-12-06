@@ -261,8 +261,8 @@ importers:
         specifier: ^2.19.0
         version: 2.19.0
       dompurify:
-        specifier: ^3.4.17
-        version: 3.4.17
+        specifier: ^3.5.1
+        version: 3.5.1
       happy-dom:
         specifier: ^21.0.4
         version: 21.0.4
@@ -327,8 +327,8 @@ importers:
         specifier: 15.0.0
         version: 15.0.0
       dompurify:
-        specifier: ^3.4.17
-        version: 3.4.17
+        specifier: ^3.5.1
+        version: 3.5.1
       form-data:
         specifier: ^4.0.6
         version: 4.0.6
@@ -407,8 +407,8 @@ importers:
         specifier: ^2.14.1
         version: 2.14.1
       dompurify:
-        specifier: ^3.4.17
-        version: 3.4.17
+        specifier: ^3.5.1
+        version: 3.5.1
       form-data:
         specifier: ^4.0.6
         version: 4.0.6
@@ -471,8 +471,8 @@ importers:
         specifier: ^2.14.1
         version: 2.14.1
       dompurify:
-        specifier: ^3.4.17
-        version: 3.4.17
+        specifier: ^3.5.1
+        version: 3.5.1
       form-data:
         specifier: ^4.0.6
         version: 4.0.6
@@ -523,8 +523,8 @@ importers:
         specifier: ^2.14.1
         version: 2.14.1
       dompurify:
-        specifier: ^3.4.17
-        version: 3.4.17
+        specifier: ^3.5.1
+        version: 3.5.1
       html-to-text:
         specifier: ^10.0.1
         version: 10.0.1
@@ -576,7 +576,7 @@ importers:
         version: 2.14.1
       dompurify:
         specifier: ^3.4.14
-        version: 3.4.17
+        version: 3.5.1
       form-data:
         specifier: ^4.0.0
         version: 4.0.6
@@ -625,7 +625,7 @@ importers:
         version: 4.0.5
       '@edgeone/pages-blob':
         specifier: latest
-        version: 0.0.19
+        version: 0.0.21
       '@twikoojs/common':
         specifier: workspace:*
         version: link:../server-common
@@ -694,8 +694,8 @@ importers:
         specifier: ^2.14.1
         version: 2.14.1
       dompurify:
-        specifier: ^3.4.17
-        version: 3.4.17
+        specifier: ^3.5.1
+        version: 3.5.1
       form-data:
         specifier: ^4.0.6
         version: 4.0.6
@@ -758,8 +758,8 @@ importers:
         specifier: ^2.14.1
         version: 2.14.1
       dompurify:
-        specifier: ^3.4.17
-        version: 3.4.17
+        specifier: ^3.5.1
+        version: 3.5.1
       form-data:
         specifier: ^4.0.6
         version: 4.0.6
@@ -825,8 +825,8 @@ importers:
         specifier: ^2.14.1
         version: 2.14.1
       dompurify:
-        specifier: ^3.4.17
-        version: 3.4.17
+        specifier: ^3.5.1
+        version: 3.5.1
       form-data:
         specifier: ^4.0.6
         version: 4.0.6
@@ -1100,8 +1100,8 @@ packages:
       search-insights:
         optional: true
 
-  '@edgeone/pages-blob@0.0.19':
-    resolution: {integrity: sha512-6MEyPjMEd51vwQCLw5MsxM9BboEalZXAUAxiJcsG4IayxTfER/C2KlIeVn5bDGq7lgLbmKo2DKkrKBzrK3wk9A==}
+  '@edgeone/pages-blob@0.0.21':
+    resolution: {integrity: sha512-ZmeIMr0C7xk6I2WoVEEJp3UVsk+8ZBsP8AnhxEsdrGGTrBnuZVM0A4xFVE+o1Z1uIsx8gO98u9zyw8FH/lcYEw==}
     engines: {node: '>=18.0.0'}
 
   '@emnapi/core@2.0.0-beta.2':
@@ -2057,12 +2057,6 @@ packages:
     peerDependencies:
       typescript: '>=4.8.4 <6.1.0'
 
-  '@typescript-eslint/tsconfig-utils@8.72.1':
-    resolution: {integrity: sha512-e4D5R5vpeAEPBxT2BAzsFQL3sbwyeeeo5+aczgNSRK1V734jE7pTqaGFU+fXapWEQwnZbpFaTn32+Z8DwS6OTg==}
-    engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
-    peerDependencies:
-      typescript: '>=4.8.4 <6.1.0'
-
   '@typescript-eslint/tsconfig-utils@8.74.0':
     resolution: {integrity: sha512-p07wAuaS6BjCYgOSXKJi4YhvTnAf7fiG37e9THcpnYaQEt2QiTTYZWKwUFNgeRiywiMudazhzgddAirZ0GgHtQ==}
     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
@@ -2078,10 +2072,6 @@ packages:
 
   '@typescript-eslint/types@8.70.0':
     resolution: {integrity: sha512-asTOIYhDg4zdzOScCyaytrsV3cR6B4ecPQlXw/dJIm7J/MZTtCtfVII9JD8Geh4jTCrK/Xe6cg5UevoleMcoJQ==}
-    engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
-
-  '@typescript-eslint/types@8.72.1':
-    resolution: {integrity: sha512-LmE5IhQet1BWOWEXqBrVtBPsMAOQ6Nzk35d+WLh3mk4EUF33sqlfxjio1MdYeSvKSG5skactKKuixBIKXhL4Rw==}
     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
 
   '@typescript-eslint/types@8.74.0':
@@ -2751,8 +2741,8 @@ packages:
     resolution: {integrity: sha512-cgwlv/1iFQiFnU96XXgROh8xTeetsnJiDsTc7TYCLFd9+/WNkIqPTxiM/8pSd8VIrhXGTf1Ny1q1hquVqDJB5w==}
     engines: {node: '>= 4'}
 
-  dompurify@3.4.17:
-    resolution: {integrity: sha512-B/pSlYVHQ58kqISD/yDjuJ1yfzI34m1gF4lAod2bwSRhiN4K5Cl3H8Af7hqB2PmTL911tdEudnnXn5FnhRoz0w==}
+  dompurify@3.5.1:
+    resolution: {integrity: sha512-9fRTM0QJhaSDzR2y4Ym59AW3J3wvNIsQrFQmDilCsExEA/Daks2t5UXh75tE38PB7v8S2/3+JP1UT89Zo9YvEg==}
 
   domutils@3.2.2:
     resolution: {integrity: sha512-6kZKyUajlDuqlHKVX1w7gyslj9MPIXzIFiz/rGu35uC1wMi+kMhQwGhl4lt9unC9Vb9INnY9Z3/ZA3+FhASLaw==}
@@ -4733,7 +4723,7 @@ snapshots:
     transitivePeerDependencies:
       - '@algolia/client-search'
 
-  '@edgeone/pages-blob@0.0.19': {}
+  '@edgeone/pages-blob@0.0.21': {}
 
   '@emnapi/core@2.0.0-beta.2':
     dependencies:
@@ -5376,8 +5366,8 @@ snapshots:
 
   '@typescript-eslint/project-service@8.70.0(supports-color@10.2.2)(typescript@6.0.3)':
     dependencies:
-      '@typescript-eslint/tsconfig-utils': 8.72.1(typescript@6.0.3)
-      '@typescript-eslint/types': 8.72.1
+      '@typescript-eslint/tsconfig-utils': 8.74.0(typescript@6.0.3)
+      '@typescript-eslint/types': 8.74.0
       debug: 4.4.3(supports-color@10.2.2)
       typescript: 6.0.3
     transitivePeerDependencies:
@@ -5406,10 +5396,6 @@ snapshots:
     dependencies:
       typescript: 6.0.3
 
-  '@typescript-eslint/tsconfig-utils@8.72.1(typescript@6.0.3)':
-    dependencies:
-      typescript: 6.0.3
-
   '@typescript-eslint/tsconfig-utils@8.74.0(typescript@6.0.3)':
     dependencies:
       typescript: 6.0.3
@@ -5428,8 +5414,6 @@ snapshots:
       - supports-color
 
   '@typescript-eslint/types@8.70.0': {}
-
-  '@typescript-eslint/types@8.72.1': {}
 
   '@typescript-eslint/types@8.74.0': {}
 
@@ -5863,7 +5847,7 @@ snapshots:
 
   axios@1.21.0(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2):
     dependencies:
-      follow-redirects: 1.16.2(debug@4.4.3(supports-color@10.2.2))
+      follow-redirects: 1.16.3(debug@4.4.3(supports-color@10.2.2))
       form-data: 4.0.6
       https-proxy-agent: 5.0.1(supports-color@10.2.2)
       proxy-from-env: 2.1.0
@@ -6111,7 +6095,7 @@ snapshots:
     dependencies:
       domelementtype: 2.3.0
 
-  dompurify@3.4.17:
+  dompurify@3.5.1:
     optionalDependencies:
       '@types/trusted-types': 2.0.7
 

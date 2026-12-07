@@ -83,7 +83,8 @@ export default class OwO {
 
     this.logo = document.createElement("div");
     this.logo.className = "OwO-logo";
-    this.logo.appendChild(DOMPurify.sanitize(option.logo ?? "", { RETURN_DOM_FRAGMENT: true }));
+    const logoFragment = DOMPurify.sanitize(option.logo ?? "", { RETURN_DOM_FRAGMENT: true });
+    if (logoFragment) this.logo.appendChild(logoFragment);
     const body = document.createElement("div");
     body.className = "OwO-body";
     const bar = document.createElement("div");

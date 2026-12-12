@@ -44,7 +44,7 @@
     "jsdom": "~25.0.1",
     "lokijs": "^1.5.12",
     "marked": "^18.0.13",
-    "mongodb": "^7.6.0",
+    "mongodb": "^7.9.0",
     "nodemailer": "^10.1.4",
     "pushoo": "workspace:^",
     "tencentcloud-sdk-nodejs-tms": "^4.1.311",

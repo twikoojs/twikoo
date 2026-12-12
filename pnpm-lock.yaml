@@ -422,8 +422,8 @@ importers:
         specifier: ^18.0.13
         version: 18.0.13
       mongodb:
-        specifier: ^7.6.0
-        version: 7.6.0
+        specifier: ^7.9.0
+        version: 7.9.0
       nodemailer:
         specifier: ^10.1.4
         version: 10.1.4
@@ -535,8 +535,8 @@ importers:
         specifier: ^18.0.13
         version: 18.0.13
       mongodb:
-        specifier: ^7.6.0
-        version: 7.6.0
+        specifier: ^7.9.0
+        version: 7.9.0
       nodemailer:
         specifier: ^10.1.4
         version: 10.1.4
@@ -615,8 +615,8 @@ importers:
         specifier: ^1.5.12
         version: 1.5.12
       mongodb:
-        specifier: ^7.6.0
-        version: 7.6.0
+        specifier: ^7.9.0
+        version: 7.9.0
 
   packages/server-edgeone-makers:
     dependencies:
@@ -709,8 +709,8 @@ importers:
         specifier: ^18.0.13
         version: 18.0.13
       mongodb:
-        specifier: ^7.6.0
-        version: 7.6.0
+        specifier: ^7.9.0
+        version: 7.9.0
       nodemailer:
         specifier: ^10.1.4
         version: 10.1.4
@@ -776,8 +776,8 @@ importers:
         specifier: ^18.0.13
         version: 18.0.13
       mongodb:
-        specifier: ^7.6.0
-        version: 7.6.0
+        specifier: ^7.9.0
+        version: 7.9.0
       nodemailer:
         specifier: ^10.1.4
         version: 10.1.4
@@ -840,8 +840,8 @@ importers:
         specifier: ^18.0.13
         version: 18.0.13
       mongodb:
-        specifier: ^7.6.0
-        version: 7.6.0
+        specifier: ^7.9.0
+        version: 7.9.0
       nodemailer:
         specifier: ^10.1.4
         version: 10.1.4
@@ -3505,8 +3505,8 @@ packages:
       socks:
         optional: true
 
-  mongodb@7.6.0:
-    resolution: {integrity: sha512-WbZ6OCjYw2c53LOjfkQa+reXr7kIiOVpXXglnASFuiMtif0BvsMwHe3ClJHLm1/r7wJFwaasfFtD6iYIktB01g==}
+  mongodb@7.9.0:
+    resolution: {integrity: sha512-HfpNb8qmfmNxno+Ml5JgHn/nyshK+8xF4ESLCXedRKuGLGRyAvkjcpjk19T2Q+rqC6/FlnZKll4if21R6xs/Tg==}
     engines: {node: '>=20.19.0'}
     peerDependencies:
       '@aws-sdk/credential-providers': ^3.806.0
@@ -6943,7 +6943,7 @@ snapshots:
       bson: 7.3.3
       mongodb-connection-string-url: 7.0.2
 
-  mongodb@7.6.0:
+  mongodb@7.9.0:
     dependencies:
       '@mongodb-js/saslprep': 1.5.4
       bson: 7.3.3

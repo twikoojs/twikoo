@@ -191,8 +191,8 @@ importers:
         specifier: ^10.16.0
         version: 10.16.0(supports-color@10.2.2)
       eslint-config-prettier:
-        specifier: ^10.1.8
-        version: 10.1.8(eslint@10.16.0(supports-color@10.2.2))
+        specifier: ^10.2.0
+        version: 10.2.0(eslint@10.16.0(supports-color@10.2.2))
       eslint-plugin-vue:
         specifier: ^10.13.0
         version: 10.13.0(@typescript-eslint/parser@8.70.0(eslint@10.16.0(supports-color@10.2.2))(supports-color@10.2.2)(typescript@6.0.3))(eslint@10.16.0(supports-color@10.2.2))(vue-eslint-parser@10.5.1(eslint@10.16.0(supports-color@10.2.2))(supports-color@10.2.2))
@@ -2831,8 +2831,8 @@ packages:
     resolution: {integrity: sha512-TtpcNJ3XAzx3Gq8sWRzJaVajRs0uVxA2YAkdb1jm2YkPz4G6egUFAyA3n5vtEIZefPk5Wa4UXbKuS5fKkJWdgA==}
     engines: {node: '>=10'}
 
-  eslint-config-prettier@10.1.8:
-    resolution: {integrity: sha512-82GZUjRS0p/jganf6q1rEO25VSoHH0hKPCTrgillPjdI/3bgBhAE1QzHrHTizjpRvy6pGAvKjDJtk2pF9NDq8w==}
+  eslint-config-prettier@10.2.0:
+    resolution: {integrity: sha512-cHIX3FC55lfB6ZTW6Gim/z4/y5kXu+GMGvlU8TJ6QzZFMs3M4SPiUvTx1jp8F7lE/hPv0pXAB3J7AcBo/DINvA==}
     hasBin: true
     peerDependencies:
       eslint: '>=7.0.0'
@@ -6229,7 +6229,7 @@ snapshots:
 
   escape-string-regexp@4.0.0: {}
 
-  eslint-config-prettier@10.1.8(eslint@10.16.0(supports-color@10.2.2)):
+  eslint-config-prettier@10.2.0(eslint@10.16.0(supports-color@10.2.2)):
     dependencies:
       eslint: 10.16.0(supports-color@10.2.2)
 

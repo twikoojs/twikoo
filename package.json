@@ -36,7 +36,7 @@
     "eslint": "^10.16.0",
     "eslint-config-prettier": "^10.2.0",
     "eslint-plugin-vue": "^10.13.0",
-    "globals": "^17.14.0",
+    "globals": "^17.15.0",
     "happy-dom": "^21.0.4",
     "jsdom": "~25.0.1",
     "mongodb-memory-server": "^11.4.0",

@@ -351,12 +351,31 @@ describe("COMMENT_SUBMIT（含 postSubmit 副作用链）", () => {
     expect(res.body.message).toBe('参数"ua"不合法');
   });
 
-  it("failure：javascript:/data: 伪协议 url → 拒绝入库（GHSA-prc2-6c76-6w7c）", async () => {
-    for (const url of ["javascript://blog.test/%0aalert(1)//", "javascript:alert(1)", "data:text/html,x"]) {
+  it("failure：javascript:/data:/vbscript: 伪协议 url/href → 拒绝入库（GHSA-prc2-6c76-6w7c）", async () => {
+    for (const url of [
+      "javascript://blog.test/%0aalert(1)//",
+      "javascript:alert(1)",
+      "data:text/html,x",
+      "vbscript:msgbox(1)",
+    ]) {
       const res = await post({ event: "COMMENT_SUBMIT", url, ua: "UA", comment: "c" });
       expect(res.body.message).toBe("页面地址协议不合法");
     }
+    const href = await post({
+      event: "COMMENT_SUBMIT",
+      url: "/p/1",
+      href: "javascript:alert(1)",
+      ua: "UA",
+      comment: "c",
+    });
+    expect(href.body.message).toBe("页面地址协议不合法");
     expect(await adapters.database.getAllComments()).toHaveLength(0);
+  });
+
+  it("happy：post:123 等自定义文章标识不受协议校验影响", async () => {
+    const res = await post({ event: "COMMENT_SUBMIT", url: "post:123", ua: "UA", comment: "c" });
+    expect(res.body.code).toBe(0);
+    expect((await adapters.database.getAllComments())[0].url).toBe("post:123");
   });
 
   it("failure：超长评论 → 评论内容过长", async () => {

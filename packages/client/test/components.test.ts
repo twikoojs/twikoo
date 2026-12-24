@@ -1284,7 +1284,7 @@ describe("TkAdminComment 管理操作（#1140 回归）", () => {
       if (!btn) throw new Error("未找到查看按钮");
       await btn.trigger("click");
       if (open) {
-        expect(openSpy).toHaveBeenCalledWith(`${url}#c1`);
+        expect(openSpy).toHaveBeenCalledWith(new URL(`${url}#c1`, window.location.href).href);
         expect(wrapper.find(".tk-admin-security-alert").exists()).toBe(false);
       } else {
         expect(openSpy).not.toHaveBeenCalled();

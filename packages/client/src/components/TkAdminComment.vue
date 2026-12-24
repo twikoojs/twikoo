@@ -360,7 +360,8 @@ function handleView(comment: AdminCommentDto): void {
     };
     return;
   }
-  window.open(targetUrl);
+  // 打开解析后的规范化地址：宿主页面的 <base> 标签会改写原始相对字符串的解析基准
+  window.open(url.href);
 }
 
 /**

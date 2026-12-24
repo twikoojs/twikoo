@@ -1264,6 +1264,36 @@ describe("TkAdminComment 管理操作（#1140 回归）", () => {
 
     wrapper.unmount();
   });
+
+  it("查看评论：仅打开 http(s) 同域地址，伪协议与跨域只提示（GHSA-prc2-6c76-6w7c）", async () => {
+    const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
+    const host = window.location.hostname;
+    const cases: Array<{ url: string; open: boolean }> = [
+      { url: `${window.location.origin}/p/1`, open: true },
+      { url: "/p/1", open: true },
+      { url: `javascript://${host}/%0aalert(1)//`, open: false },
+      { url: "javascript:alert(1)", open: false },
+      { url: "data:text/html,<script>alert(1)</script>", open: false },
+      { url: "//other.example/p/1", open: false },
+      { url: "https://other.example/p/1", open: false },
+    ];
+    for (const { url, open } of cases) {
+      openSpy.mockClear();
+      const { wrapper } = await mountAdminComment({ url });
+      const btn = wrapper.findAll("button").find((b) => b.text() === t("ADMIN_COMMENT_VIEW"));
+      if (!btn) throw new Error("未找到查看按钮");
+      await btn.trigger("click");
+      if (open) {
+        expect(openSpy).toHaveBeenCalledWith(`${url}#c1`);
+        expect(wrapper.find(".tk-admin-security-alert").exists()).toBe(false);
+      } else {
+        expect(openSpy).not.toHaveBeenCalled();
+        expect(wrapper.find(".tk-admin-security-alert").exists()).toBe(true);
+      }
+      wrapper.unmount();
+    }
+    openSpy.mockRestore();
+  });
 });
 
 describe("配置导出 / 导入（复用 GET_CONFIG_FOR_ADMIN + SET_CONFIG，不新增事件）", () => {

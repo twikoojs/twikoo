@@ -64,6 +64,18 @@ async function parseCommentDoc(ctx: Parameters<EventHandler>[0]): Promise<Commen
   if (comment.mail && !isValidEmail(comment.mail)) {
     throw new Error("邮箱格式不合法");
   }
+  // url 仅允许 http(s) 绝对地址或相对地址：javascript: 等伪协议会在管理面板
+  // 「查看」按钮与邮件客户端中被执行，须在入库前拒绝。用固定 base 解析相对地址，
+  // 伪协议是绝对 scheme、不受 base 影响，仍会被协议校验拦下
+  let parsedUrl: URL;
+  try {
+    parsedUrl = new URL(toStr(comment.url), "https://url-check.invalid");
+  } catch {
+    throw new Error("页面地址格式不合法");
+  }
+  if (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") {
+    throw new Error("页面地址协议不合法");
+  }
   const hashMethod = config.GRAVATAR_CDN === "cravatar.cn" ? md5 : sha256;
   // Markdown 原文同样受正文长度上限约束（与 services/spam.ts 的 LIMIT_LENGTH × 10 同口径），
   // 避免客户端只放大 markdown 字段绕过正文校验、造成存储膨胀

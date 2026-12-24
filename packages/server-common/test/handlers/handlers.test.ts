@@ -351,6 +351,14 @@ describe("COMMENT_SUBMIT（含 postSubmit 副作用链）", () => {
     expect(res.body.message).toBe('参数"ua"不合法');
   });
 
+  it("failure：javascript:/data: 伪协议 url → 拒绝入库（GHSA-prc2-6c76-6w7c）", async () => {
+    for (const url of ["javascript://blog.test/%0aalert(1)//", "javascript:alert(1)", "data:text/html,x"]) {
+      const res = await post({ event: "COMMENT_SUBMIT", url, ua: "UA", comment: "c" });
+      expect(res.body.message).toBe("页面地址协议不合法");
+    }
+    expect(await adapters.database.getAllComments()).toHaveLength(0);
+  });
+
   it("failure：超长评论 → 评论内容过长", async () => {
     const res = await post({
       event: "COMMENT_SUBMIT",

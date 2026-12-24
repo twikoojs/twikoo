@@ -334,35 +334,33 @@ function switchPage(page: number): void {
 }
 
 /**
- * 查看评论所在页面（1.x handleView 对齐：跨域域名只提示不打开）。
+ * 查看评论所在页面（跨域域名、非 http(s) 协议只提示不打开）。
  * @param comment 评论
  */
 function handleView(comment: AdminCommentDto): void {
   const targetUrl = `${comment.url ?? ""}#${comment._id}`;
+  let url: URL;
   try {
-    const url = new URL(targetUrl);
-    if (url.hostname !== window.location.hostname) {
-      securityAlert.value = {
-        commentId: comment._id,
-        message: t("ADMIN_COMMENT_SECURITY_ALERT"),
-        url: targetUrl,
-      };
-      return;
-    }
-    window.open(targetUrl);
+    url = new URL(targetUrl, window.location.href);
   } catch {
-    try {
-      // 相对路径可解析时允许打开
-      void new URL(targetUrl, window.location.origin);
-      window.open(targetUrl);
-    } catch {
-      securityAlert.value = {
-        commentId: comment._id,
-        message: t("ADMIN_COMMENT_PARSE_ERROR"),
-        url: comment.url,
-      };
-    }
+    securityAlert.value = {
+      commentId: comment._id,
+      message: t("ADMIN_COMMENT_PARSE_ERROR"),
+      url: comment.url,
+    };
+    return;
   }
+  // javascript: 等伪协议的 hostname 可以伪装成当前域名，必须同时校验协议；
+  // 以当前页为 base 解析，协议相对地址（//other.example/）同样落入跨域拦截
+  if (!/^https?:$/.test(url.protocol) || url.hostname !== window.location.hostname) {
+    securityAlert.value = {
+      commentId: comment._id,
+      message: t("ADMIN_COMMENT_SECURITY_ALERT"),
+      url: targetUrl,
+    };
+    return;
+  }
+  window.open(targetUrl);
 }
 
 /**

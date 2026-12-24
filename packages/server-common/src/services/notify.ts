@@ -12,6 +12,7 @@ import type { NodemailerLike } from "../utils/lib-loader";
 import { getHtmlToText, getNodemailer, getPushoo } from "../utils/lib-loader";
 import { RES_CODE } from "../utils/constants";
 import { toStr } from "../utils/safe-str";
+import { sanitizeCommentHtml } from "../utils/sanitize";
 import { equalsMail, getAvatar, isValidEmail } from "./comment-dto";
 
 /**
@@ -140,7 +141,8 @@ async function noticeMaster(options: {
   const IMG = getAvatar(comment, config);
   const IP = toStr(comment.ip);
   const MAIL = escapeHtml(comment.mail);
-  const COMMENT = toStr(comment.comment);
+  // 出口再消毒：不信任库内评论必然已消毒（历史数据 / 导入旁路），邮件客户端无第二层防线
+  const COMMENT = await sanitizeCommentHtml(toStr(comment.comment), caps);
   const SITE_URL = config.SITE_URL;
   const POST_URL = escapeHtml(
     appendHashToUrl(toStr(comment.href) || `${SITE_URL}${toStr(comment.url)}`, comment._id),
@@ -303,8 +305,9 @@ async function noticeReply(options: {
   const PARENT_IMG = getAvatar(parentComment, config);
   const SITE_NAME = toStr(config.SITE_NAME);
   const NICK = escapeHtml(currentComment.nick);
-  const COMMENT = toStr(currentComment.comment);
-  const PARENT_COMMENT = toStr(parentComment.comment);
+  // 出口再消毒：不信任库内评论必然已消毒（历史数据 / 导入旁路），邮件客户端无第二层防线
+  const COMMENT = await sanitizeCommentHtml(toStr(currentComment.comment), caps);
+  const PARENT_COMMENT = await sanitizeCommentHtml(toStr(parentComment.comment), caps);
   const POST_URL = escapeHtml(
     appendHashToUrl(
       String(currentComment.href || `${config.SITE_URL}${currentComment.url}`),

@@ -21,6 +21,10 @@ it("推送失败时仍等待 SMTP 校验、父评论读取和回复邮件完成"
   });
   const sent: unknown[] = [];
   setCustomLibs({
+    DOMPurify: {
+      /** 邮件出口消毒替身：直通。 */
+      sanitize: (d) => d,
+    },
     nodemailer: {
       /** 邮件校验暂停，模拟慢速 SMTP 认证。 */
       createTransport: () => ({

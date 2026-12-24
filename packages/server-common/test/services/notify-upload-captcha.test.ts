@@ -3,7 +3,7 @@
  * 全部外部依赖（nodemailer/pushoo/html-to-text/axios/form-data）经
  * setLibImporter 替身注入——零真实网络。
  */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sendNotice } from "../../src/services/notify";
 import {
   checkCapCaptcha,
@@ -130,6 +130,15 @@ function makeCtx(config: Record<string, unknown>): PipelineContext {
 }
 
 describe("sendNotice 全链路（services/notify）", () => {
+  beforeEach(() => {
+    setCustomLibs({
+      DOMPurify: {
+        /** 邮件出口消毒替身：直通。 */
+        sanitize: (d) => d,
+      },
+    });
+  });
+
   it("博主评论：不给自己发通知；访客评论：博主邮件 + 回复邮件 + pushoo 三路并发", async () => {
     const sent: Array<Record<string, unknown>> = [];
     const pushed: unknown[] = [];

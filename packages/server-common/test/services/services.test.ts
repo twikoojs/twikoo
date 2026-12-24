@@ -13,7 +13,7 @@ import {
   commentImportValine,
   jsonParse,
 } from "../../src/services/import";
-import { getIMPushContent } from "../../src/services/notify";
+import { getIMPushContent, sendNotice } from "../../src/services/notify";
 import { emailTest, initMailer } from "../../src/services/notify";
 import {
   getAvatar,
@@ -92,11 +92,11 @@ describe("导入器（services/import）", () => {
         updatedAt: "2023-01-02T00:00:00Z",
       },
     ];
-    const fromArray = await commentImportValine(arr, valineLogFn);
+    const fromArray = await commentImportValine(arr, valineLogFn, caps);
     expect(fromArray).toHaveLength(1);
-    const fromResults = await commentImportValine({ results: arr }, valineLogFn);
+    const fromResults = await commentImportValine({ results: arr }, valineLogFn, caps);
     expect(fromResults).toHaveLength(1);
-    const bad = await commentImportValine({ nope: 1 }, valineLogFn);
+    const bad = await commentImportValine({ nope: 1 }, valineLogFn, caps);
     expect(bad).toBeUndefined();
     expect(valineLog).toContain("Valine 评论文件格式有误");
   });
@@ -115,12 +115,13 @@ describe("导入器（services/import）", () => {
         },
       ],
       logFn,
+      caps,
     );
     expect(res?.[0]._id).toBe("64abc");
     expect(res?.[0].pid).toBeUndefined();
     expect(res?.[0].like).toEqual(["u1"]);
     expect(log.join("\n")).toContain("解析成功 1 条评论");
-    const bad = await commentImportTwikoo({ x: 1 }, logFn);
+    const bad = await commentImportTwikoo({ x: 1 }, logFn, caps);
     expect(bad).toBeUndefined();
   });
 
@@ -154,12 +155,12 @@ describe("导入器（services/import）", () => {
         ],
       },
     };
-    const res = await commentImportDisqus(disqusDb, logFn);
+    const res = await commentImportDisqus(disqusDb, logFn, caps);
     expect(res).toHaveLength(2);
     expect(res?.[1].pid).toBe("p1");
     expect(res?.[1].rid).toBe("p1");
     expect(res?.[1].isSpam).toBe(true);
-    const bad = await commentImportDisqus({}, logFn);
+    const bad = await commentImportDisqus({}, logFn, caps);
     expect(bad).toBeUndefined();
     expect(log.join("\n")).toContain("Disqus 评论文件格式有误");
   });
@@ -210,6 +211,56 @@ describe("导入器（services/import）", () => {
     expect(log.filter((m) => m.includes("解析成功")).length).toBeGreaterThanOrEqual(2);
     const bad = await commentImportArtalk([], logFn, caps);
     expect(bad).toBeUndefined();
+  });
+
+  it("valine/disqus/twikoo：正文入库前消毒（GHSA-h82c-qwgp-jwcx）", async () => {
+    setCustomLibs({
+      DOMPurify: {
+        /**
+         *
+         */
+        sanitize: (d) => d.replace(/<script[\s\S]*?<\/script>/gi, "").replace(/\son\w+="[^"]*"/gi, ""),
+      },
+    });
+    const payload = '<p>ok</p><script>alert(1)</script><img src=x onload="alert(2)">';
+    const expected = "<p>ok</p><img src=x>";
+    const [, logFn] = makeLog();
+    const valine = await commentImportValine(
+      [
+        {
+          objectId: "v1",
+          nick: "n",
+          comment: payload,
+          url: "/p",
+          createdAt: "2023-01-01T00:00:00Z",
+          updatedAt: "2023-01-01T00:00:00Z",
+        },
+      ],
+      logFn,
+      caps,
+    );
+    expect(valine?.[0].comment).toBe(expected);
+    const twikoo = await commentImportTwikoo([{ _id: "t1", nick: "n", comment: payload }], logFn, caps);
+    expect(twikoo?.[0].comment).toBe(expected);
+    const disqus = await commentImportDisqus(
+      {
+        disqus: {
+          thread: [{ $: { "dsq:id": "t1" }, id: ["/p"], link: ["https://x.test/p"] }],
+          post: [
+            {
+              $: { "dsq:id": "p1" },
+              author: [{ name: ["n"] }],
+              message: [payload],
+              thread: [{ $: { "dsq:id": "t1" } }],
+              createdAt: ["2023-01-01T00:00:00Z"],
+            },
+          ],
+        },
+      },
+      logFn,
+      caps,
+    );
+    expect(disqus?.[0].comment).toBe(expected);
   });
 
   it("jsonParse：整体失败转逐行（Leancloud 兼容）", () => {
@@ -299,6 +350,51 @@ describe("通知服务（services/notify）", () => {
     });
     expect(res.result).toEqual({ messageId: "x" });
     expect(sent[0].to).toBe("target@test.com");
+  });
+
+  it("sendNotice：邮件出口对评论正文再消毒（GHSA-h82c-qwgp-jwcx）", async () => {
+    const sent = installFakeMailer();
+    const logger = createRequestLogger();
+    // 进程级 transporter 可能被前序用例初始化，显式重建绑定到本用例的替身
+    await initMailer({ config: baseConfig, caps, logger });
+    setCustomLibs({
+      DOMPurify: {
+        /**
+         *
+         */
+        sanitize: (d) => d.replace(/<script[\s\S]*?<\/script>/gi, "").replace(/\son\w+="[^"]*"/gi, ""),
+      },
+    });
+    const payload = '<p>ok</p><script>alert(1)</script><img src=x onload="alert(2)">';
+    await sendNotice({
+      comment: {
+        _id: "c1",
+        pid: "p1",
+        nick: "乙",
+        mail: "other@test.com",
+        comment: payload,
+        url: "/p/1",
+        created: 2,
+      },
+      config: baseConfig,
+      caps,
+      logger,
+      getParentComment: async () => ({
+        _id: "p1",
+        nick: "甲",
+        mail: "victim@test.com",
+        comment: payload,
+        url: "/p/1",
+        created: 1,
+      }),
+    });
+    // 博主通知 + 回复通知两封，均不得携带注入标记
+    expect(sent).toHaveLength(2);
+    for (const mail of sent) {
+      expect(String(mail.html)).not.toContain("<script>");
+      expect(String(mail.html)).not.toContain("onload=");
+      expect(String(mail.html)).toContain("<p>ok</p>");
+    }
   });
 
   it("getIMPushContent：内容拼装（评论人/IP/链接）", async () => {

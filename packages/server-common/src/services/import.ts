@@ -1,6 +1,3 @@
-/* eslint-disable @typescript-eslint/require-await --
- * 导入器与 1.x 形态一致保持异步签名（XML/消毒路径为异步），同步分支为容错形态。
- */
 /**
  * 评论导入服务（1.x utils/import.js 移植；格式：Valine / Disqus / Artalk /
  * Artalk v2 / Twikoo）。
@@ -13,6 +10,7 @@ import type { CommentDoc } from "../ports/database";
 import { getDomPurify, getMarked, getXml2js } from "../utils/lib-loader";
 import { md5 } from "../utils/crypto";
 import { toStr } from "../utils/safe-str";
+import { sanitizeCommentHtml } from "../utils/sanitize";
 import { getRelativeUrl, normalizeMail } from "./comment-dto";
 
 /** 数组形态字段（1.x ARRAY_FIELDS 对齐：兼容字符串化 JSON 存储） */
@@ -94,14 +92,16 @@ export async function parseXml(xml: string): Promise<unknown> {
 }
 
 /**
- * Valine 导入（1.x commentImportValine 对齐）。
+ * Valine 导入（1.x commentImportValine 对齐；正文入库前消毒）。
  * @param valineDb 解析后的备份
  * @param log 日志函数
+ * @param caps 平台能力声明
  * @returns 评论列表
  */
 export async function commentImportValine(
   valineDb: unknown,
   log: ImportLog,
+  caps: Capabilities,
 ): Promise<CommentDoc[] | undefined> {
   let arr: Array<Record<string, unknown>> | undefined;
   if (Array.isArray(valineDb)) {
@@ -129,7 +129,7 @@ export async function commentImportValine(
         pid: comment.pid as string,
         rid: comment.rid as string,
         master: false,
-        comment: comment.comment as string,
+        comment: await sanitizeCommentHtml(toStr(comment.comment), caps),
         url: comment.url as string,
         created: new Date(comment.createdAt as string).getTime(),
         updated: new Date(comment.updatedAt as string).getTime(),
@@ -144,14 +144,16 @@ export async function commentImportValine(
 }
 
 /**
- * Disqus 导入（1.x commentImportDisqus 对齐：thread 定位、父链回溯根评论）。
+ * Disqus 导入（1.x commentImportDisqus 对齐：thread 定位、父链回溯根评论；正文入库前消毒）。
  * @param disqusDb 解析后的 XML 对象
  * @param log 日志函数
+ * @param caps 平台能力声明
  * @returns 评论列表
  */
 export async function commentImportDisqus(
   disqusDb: unknown,
   log: ImportLog,
+  caps: Capabilities,
 ): Promise<CommentDoc[] | undefined> {
   const root = disqusDb as
     | {
@@ -229,7 +231,7 @@ export async function commentImportDisqus(
             ? getRelativeUrl(threadHref)
             : undefined,
         href: threadHref,
-        comment: at(p.message) as string,
+        comment: await sanitizeCommentHtml(toStr(at(p.message)), caps),
         ua: "",
         ip: "",
         isSpam: at(p.isSpam) === "true" || at(p.isDeleted) === "true",
@@ -358,14 +360,16 @@ export async function commentImportArtalk2(
 }
 
 /**
- * Twikoo 备份导入（1.x commentImportTwikoo 对齐）。
+ * Twikoo 备份导入（1.x commentImportTwikoo 对齐；正文入库前消毒）。
  * @param twikooDb 解析后的备份
  * @param log 日志函数
+ * @param caps 平台能力声明
  * @returns 评论列表
  */
 export async function commentImportTwikoo(
   twikooDb: unknown,
   log: ImportLog,
+  caps: Capabilities,
 ): Promise<CommentDoc[] | undefined> {
   let arr: Array<Record<string, unknown>> | undefined;
   if (Array.isArray(twikooDb)) {
@@ -381,7 +385,9 @@ export async function commentImportTwikoo(
   log(`共 ${arr.length} 条评论`);
   for (const comment of arr) {
     try {
-      comments.push(normalizeTwikooComment(comment));
+      const normalized = normalizeTwikooComment(comment);
+      normalized.comment = await sanitizeCommentHtml(toStr(normalized.comment), caps);
+      comments.push(normalized);
       log(`${String(comment._id)} 解析成功`);
     } catch (e) {
       log(`${String(comment._id)} 解析失败：${e instanceof Error ? e.message : String(e)}`);

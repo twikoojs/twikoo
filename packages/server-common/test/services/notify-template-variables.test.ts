@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { sendNotice } from "../../src/services/notify";
 import { FULL_CAPABILITIES } from "../../src/ports/capabilities";
-import { setLibImporter } from "../../src/utils/lib-loader";
+import { setCustomLibs, setLibImporter } from "../../src/utils/lib-loader";
 import { createRequestLogger } from "../../src/utils/logger";
 import { createMemoryAdapters } from "../utils/memory-adapters";
 
@@ -13,6 +13,12 @@ describe("邮件模板变量（#1248）", () => {
   it("${POST_TITLE} / ${COMMENT_TIME} / ${REPLY_TIME}", async () => {
     /** 发出的邮件 */
     const sent: Array<Record<string, unknown>> = [];
+    setCustomLibs({
+      DOMPurify: {
+        /** 邮件出口消毒替身：直通。 */
+        sanitize: (d) => d,
+      },
+    });
     setLibImporter(async (specifier) => {
       if (specifier === "nodemailer") {
         return {

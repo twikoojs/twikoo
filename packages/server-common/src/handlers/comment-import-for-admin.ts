@@ -40,12 +40,12 @@ export const commentImportForAdmin: EventHandler = async (ctx) => {
     switch (event.source) {
       case "valine": {
         const valineDb = jsonParse(String(event.file));
-        comments = await commentImportValine(valineDb, log);
+        comments = await commentImportValine(valineDb, log, ctx.adapters.capabilities);
         break;
       }
       case "disqus": {
         const disqusDb = await parseXml(String(event.file));
-        comments = await commentImportDisqus(disqusDb, log);
+        comments = await commentImportDisqus(disqusDb, log, ctx.adapters.capabilities);
         break;
       }
       case "artalk": {
@@ -60,7 +60,7 @@ export const commentImportForAdmin: EventHandler = async (ctx) => {
       }
       case "twikoo": {
         const twikooDb = jsonParse(String(event.file));
-        comments = await commentImportTwikoo(twikooDb, log);
+        comments = await commentImportTwikoo(twikooDb, log, ctx.adapters.capabilities);
         break;
       }
       default:

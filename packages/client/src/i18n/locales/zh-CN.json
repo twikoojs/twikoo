@@ -95,6 +95,8 @@
   "ADMIN_CONFIG_ITEM_JEV_API_ENDPOINT": "Jev API 接口地址，默认：https://api.typesafe.ai/v1/systemone",
   "ADMIN_CONFIG_ITEM_JEV_MODEL": "Jev 模型名称，默认：jev-latest",
   "ADMIN_CONFIG_ITEM_JEV_SPAM_THRESHOLD": "Jev 垃圾评论概率阈值，范围 0 到 1，默认：0.85",
+  "ADMIN_CONFIG_ITEM_VPNDETECTION_KEY": "VPNDetection API Key，将通过 VPN 或 Tor 发布的评论标记为垃圾评论，等待审核。与其他反垃圾服务同时生效，只发送评论者的 IP 地址。免费 Key 即可使用：https://vpndetection.io/",
+  "ADMIN_CONFIG_ITEM_VPNDETECTION_TYPES": "哪些评论会被标记：vpn、tor 或两者，用逗号分隔，默认：vpn,tor",
   "ADMIN_CONFIG_ITEM_LLM_API_KEY": "LLM API Key，用于 AI 垃圾评论检测。仅在未配置腾讯云、Akismet 和 Jev 时生效。",
   "ADMIN_CONFIG_ITEM_LLM_API_ENDPOINT": "LLM API 接口地址，默认：https://api.deepseek.com/v1",
   "ADMIN_CONFIG_ITEM_LLM_MODEL": "LLM 模型名称，默认：deepseek-v4-pro",

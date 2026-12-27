@@ -95,6 +95,8 @@
   "ADMIN_CONFIG_ITEM_JEV_API_ENDPOINT": "Jev API 介面位址，預設：https://api.typesafe.ai/v1/systemone",
   "ADMIN_CONFIG_ITEM_JEV_MODEL": "Jev 模型名稱，預設：jev-latest",
   "ADMIN_CONFIG_ITEM_JEV_SPAM_THRESHOLD": "Jev 垃圾留言機率閾值，範圍 0 到 1，預設：0.85",
+  "ADMIN_CONFIG_ITEM_VPNDETECTION_KEY": "VPNDetection API Key，將透過 VPN 或 Tor 發布的留言標記為垃圾留言，等待審核。與其他反垃圾服務同時生效，只傳送留言者的 IP 位址。免費 Key 即可使用：https://vpndetection.io/",
+  "ADMIN_CONFIG_ITEM_VPNDETECTION_TYPES": "哪些留言會被標記：vpn、tor 或兩者，以逗號分隔，預設：vpn,tor",
   "ADMIN_CONFIG_ITEM_LLM_API_KEY": "LLM API Key，用於 AI 垃圾留言檢測。僅在未設定騰訊雲、Akismet 和 Jev 時生效。",
   "ADMIN_CONFIG_ITEM_LLM_API_ENDPOINT": "LLM API 接口地址，預設：https://api.deepseek.com/v1",
   "ADMIN_CONFIG_ITEM_LLM_MODEL": "LLM 模型名稱，預設：deepseek-v4-pro",

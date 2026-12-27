@@ -9,11 +9,12 @@
  * 4. postCheckSpam 后检（腾讯云 TMS / Akismet / Jev / LLM，postSubmit 异步阶段）。
  */
 import { createHmac } from "node:crypto";
+import { isIP } from "node:net";
 import type { Capabilities } from "../ports/capabilities";
 import type { CommentDoc, ConfigData, Database } from "../ports/database";
 import type { RequestLogger } from "../utils/logger";
 // lib-loader 静态导入即可（惰性在它内部完成，见其头注释「消费方约定」）
-import { httpPost } from "../utils/http";
+import { httpGet, httpPost } from "../utils/http";
 import {
   getAkismetClient,
   getFormData,
@@ -296,6 +297,38 @@ Website: ${commentData.link || ""}`;
     { role: "system", content: systemContent },
     { role: "user", content: userContent },
   ];
+}
+
+/** VPNDETECTION_TYPES 的取值 → 接口返回字段 */
+const VPNDETECTION_FLAGS: Record<string, string> = { vpn: "is_vpn", tor: "is_tor" };
+
+/**
+ * VPN / Tor 检测（VPNDetection）。
+ *
+ * 只发送评论者的 IP 地址；内网与保留地址不查询。
+ * @param comment 评论数据
+ * @param config 全量配置
+ * @returns 是否通过 VPN 或 Tor 发布；请求失败时抛错，由 postCheckSpam 统一降级为 undefined
+ */
+async function checkByVpnDetection(comment: CommentDoc, config: ConfigData): Promise<boolean> {
+  const ip = String(comment.ip || "").replace(/^::ffff:(?=\d+\.)/i, "");
+  if (
+    !isIP(ip) ||
+    /^(?:10\.|127\.|169\.254\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|::1$|f[cd]|fe80:)/i.test(ip)
+  ) {
+    return false;
+  }
+  const { data } = await httpGet<Record<string, unknown>>(`https://api.vpndetection.io/${ip}`, {
+    headers: {
+      Authorization: `Bearer ${String(config.VPNDETECTION_KEY)}`,
+      "User-Agent": "twikoo-vpndetection",
+    },
+    timeout: 5000,
+  });
+  // 返回中没有的字段视为未知，不判定为垃圾
+  return String(config.VPNDETECTION_TYPES || "vpn,tor")
+    .split(",")
+    .some((type) => data[VPNDETECTION_FLAGS[type.trim().toLowerCase()]] === true);
 }
 
 /**
@@ -643,6 +676,14 @@ export async function postCheckSpam(options: {
     } else if (config.LLM_API_KEY) {
       // 大语言模型检测
       isSpam = await checkByLLM(comment, config, caps, logger);
+    }
+    if (
+      !isSpam &&
+      config.VPNDETECTION_KEY &&
+      !equalsMail(config.BLOGGER_EMAIL, comment.mail)
+    ) {
+      // 只看 IP 地址，与上面的内容检测相互独立；已判定为垃圾的不再查询
+      isSpam = await checkByVpnDetection(comment, config);
     }
     logger.verbose("垃圾评论检测结果：", isSpam);
     return isSpam;

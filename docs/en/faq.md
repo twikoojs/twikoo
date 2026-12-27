@@ -147,6 +147,17 @@ Tencent Cloud TMS → Akismet → Jev → LLM
 
 Only the first configured service is used. If Tencent Cloud TMS or Akismet is configured, Jev will not be called. If Jev is configured, the LLM spam detector will not be called.
 
+### Configure VPNDetection
+
+[VPNDetection](https://vpndetection.io/) looks up the IP address each comment was sent from. If it's a VPN or Tor, the comment is marked as spam and you can restore it in the admin panel. It works alongside the service above, and comments that service has already marked aren't looked up.
+
+Get a [free API key](https://app.vpndetection.io/auth/signup), then configure the following fields in the Twikoo admin panel under Anti-Spam:
+
+- `VPNDETECTION_KEY`: VPNDetection API key.
+- `VPNDETECTION_TYPES`: Which comments are marked, `vpn`, `tor` or both separated by a comma. Default `vpn,tor`.
+
+Plenty of readers use a VPN every day, so set `VPNDETECTION_TYPES` to `tor` if too many comments are marked. The commenter's IP address is sent to `api.vpndetection.io` ([terms](https://vpndetection.io/terms), [privacy policy](https://vpndetection.io/privacy)), and nothing else about the comment is. If the lookup fails, the comment stays published.
+
 ### Configure LLM Anti-Spam Service
 
 Use [OpenAI SDK](https://www.npmjs.com/package/openai) compatible API services (such as DeepSeek, OpenAI, etc.) to implement more intelligent spam comment detection. Administrators can customize the prompt to flexibly define what constitutes "spam comments."

@@ -540,6 +540,19 @@ function createSettings(): SettingGroup[] {
           value: "",
         },
         {
+          key: "VPNDETECTION_KEY",
+          desc: t("ADMIN_CONFIG_ITEM_VPNDETECTION_KEY"),
+          ph: "your-vpndetection-api-key",
+          value: "",
+          secret: true,
+        },
+        {
+          key: "VPNDETECTION_TYPES",
+          desc: t("ADMIN_CONFIG_ITEM_VPNDETECTION_TYPES"),
+          ph: "vpn,tor",
+          value: "",
+        },
+        {
           key: "LLM_API_KEY",
           desc: t("ADMIN_CONFIG_ITEM_LLM_API_KEY"),
           ph: "sk-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",

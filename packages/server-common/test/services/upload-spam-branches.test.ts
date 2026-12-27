@@ -378,6 +378,62 @@ describe("postCheckSpam 分支（services/spam）", () => {
     expect(result).toBeUndefined();
   });
 
+  describe("VPNDetection", () => {
+    const answer = (body: unknown, status = 200) => {
+      const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(
+        async () => new Response(JSON.stringify(body), { status }),
+      );
+      vi.stubGlobal("fetch", fetchMock);
+      return fetchMock;
+    };
+    const check = (config: Record<string, unknown>, comment: Record<string, unknown> = {}) =>
+      postCheckSpam({
+        comment: { _id: "x", nick: "reader", comment: "hello", ip: "203.0.113.7", ...comment },
+        config: { VPNDETECTION_KEY: "vpnd_test", ...config },
+        caps,
+        logger: noopLogger,
+      });
+
+    it.each([
+      [undefined, { is_vpn: true, is_tor: false }, true],
+      [undefined, { is_vpn: false, is_tor: true }, true],
+      [undefined, { is_vpn: false, is_tor: false }, false],
+      [undefined, { is_tor: false }, false],
+      ["tor", { is_vpn: true, is_tor: false }, false],
+      [" Tor, VPN ", { is_vpn: true, is_tor: false }, true],
+    ])("VPNDETECTION_TYPES=%j 时 %j → %j", async (types, body, expected) => {
+      answer(body);
+      expect(await check({ VPNDETECTION_TYPES: types })).toBe(expected);
+    });
+
+    it("只发送 IP 地址", async () => {
+      const fetchMock = answer({ is_vpn: false, is_tor: false });
+      await check({}, { ip: "::ffff:203.0.113.7" });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const [url, init] = fetchMock.mock.calls[0];
+      expect(url).toBe("https://api.vpndetection.io/203.0.113.7");
+      expect(init.headers).toMatchObject({ Authorization: "Bearer vpnd_test" });
+      expect(init.body).toBeUndefined();
+    });
+
+    it.each([
+      ["内网地址", {}, { ip: "192.168.1.1" }, false],
+      ["没有 IP 地址", {}, { ip: undefined }, false],
+      ["博主本人", { BLOGGER_EMAIL: "me@t.com" }, { mail: "me@t.com" }, false],
+      ["预检测已判定为垃圾", {}, { isSpam: true }, true],
+      ["未配置 Key", { VPNDETECTION_KEY: "" }, {}, undefined],
+    ])("%s → 不查询", async (_name, config, comment, expected) => {
+      const fetchMock = answer({ is_vpn: true });
+      expect(await check(config, comment)).toBe(expected);
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it("请求失败 → undefined（失败放行）", async () => {
+      answer({ error: "quota" }, 429);
+      expect(await check({})).toBeUndefined();
+    });
+  });
+
   it("空配置 → undefined（无检测器）", async () => {
     const result = await postCheckSpam({
       comment: { _id: "x", mail: "z@t.com" },

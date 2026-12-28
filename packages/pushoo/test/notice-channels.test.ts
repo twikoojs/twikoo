@@ -433,6 +433,7 @@ describe("Markdown 转纯文本（getTxt：remove-markdown）", () => {
   });
 });
 
+/** Qmsg v3.0 接口与旧版参数兼容性测试 */
 describe("Qmsg v3.0 渠道", () => {
   /** 验证单聊推送走 /v3/send/{token} 且不携带 group / qq / bot 参数 */
   it("默认单聊走 /v3/send/{token} 且不带 group/qq/bot", async () => {
@@ -472,5 +473,17 @@ describe("Qmsg v3.0 渠道", () => {
     const params = new URLSearchParams(bodyText(call.body));
     expect(params.get("group")).toBe("987654321");
     expect(params.has("qq")).toBe(false);
+  });
+
+  /** 验证旧版 { group: true } 缺省 qq 时显式报错，避免静默误发为私聊 */
+  it("旧版 { group: true } 缺省 qq 时返回错误且不发起请求", async () => {
+    const beforeCount = httpCalls.length;
+    const result = await notice("qmsg", {
+      ...base,
+      options: { qmsg: { group: true } },
+    } as never);
+    expect(result.error).toBeInstanceOf(Error);
+    expect(String(result.error?.message)).toContain("group");
+    expect(httpCalls).toHaveLength(beforeCount);
   });
 });

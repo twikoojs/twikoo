@@ -316,6 +316,12 @@ async function noticeQmsg(options: CommonOptions) {
   msg = removeUrlAndIp(msg);
   const param = new URLSearchParams({ msg });
   const rawGroup = options?.options?.qmsg?.group;
+  // v3.0 群推送不再有独立 /group 端点，必须显式传入群号；若仅传 group: true 且无 qq 则报错，避免静默发成私聊
+  if (rawGroup === true && !options?.options?.qmsg?.qq) {
+    throw new Error(
+      "Qmsg v3.0 群推送需要指定群号：请在 options.qmsg.group 中填写群号字符串（或同时提供旧版 qq 字段）",
+    );
+  }
   // v3.0 通过 group 参数指定群号；兼容旧版 { group: true, qq: "群号" } 写法
   const group =
     typeof rawGroup === "string" && rawGroup

@@ -831,19 +831,22 @@ describe("Cap 服务（services/cap）", () => {
     expect(await validateToken(cap, "invalid-token")).toBe(false);
   });
 
-  /** 验证同一 Database 复用 Cap 单例，避免重复绑定 process 监听器（#1305） */
-  it("getCapForDatabase：同一 Database 复用单例，避免重复绑定 process 监听器", () => {
+  /** 验证同一 Database 复用 Cap 单例且 createCap 不泄漏 process 监听器（#1305） */
+  it("getCapForDatabase / createCap：复用单例且不新增 process 监听器", () => {
+    const events = ["beforeExit", "SIGINT", "SIGTERM", "SIGQUIT"] as const;
+    const before = events.map((event) => process.listenerCount(event));
     const db1 = createMemoryAdapters().database;
     const db2 = createMemoryAdapters().database;
-    const before = process.listenerCount("beforeExit");
     const cap1a = getCapForDatabase(db1);
-    const afterFirst = process.listenerCount("beforeExit");
     const cap1b = getCapForDatabase(db1);
-    const afterSecond = process.listenerCount("beforeExit");
     expect(cap1b).toBe(cap1a);
-    expect(afterSecond).toBe(afterFirst);
-    expect(afterFirst - before).toBeLessThanOrEqual(1);
     expect(getCapForDatabase(db2)).not.toBe(cap1a);
+    // 模拟 Cloudflare Mongo 等每请求新建包装器场景：连续创建 12 个实例也不应泄漏监听器
+    for (let i = 0; i < 12; i++) {
+      createCap(databaseCapStorage(createMemoryAdapters().database));
+    }
+    const after = events.map((event) => process.listenerCount(event));
+    expect(after).toEqual(before);
   });
 });
 

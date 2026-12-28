@@ -246,6 +246,40 @@ describe("评论管理侧", () => {
     expect(String(res.body.log)).toContain("导入成功 1 条评论");
   });
 
+  it("COMMENT_IMPORT_FOR_ADMIN：导入 disqus XML → 评论与回复出现在原页面", async () => {
+    const file = `<?xml version="1.0" encoding="utf-8"?>
+<disqus xmlns="http://disqus.com" xmlns:dsq="http://disqus.com/disqus-internals">
+  <thread dsq:id="1001">
+    <id />
+    <link>https://example.com/p/disqus</link>
+    <title>T</title>
+  </thread>
+  <post dsq:id="2001">
+    <message><![CDATA[<p>first</p>]]></message>
+    <createdAt>2023-01-01T00:00:00Z</createdAt>
+    <isDeleted>false</isDeleted>
+    <isSpam>false</isSpam>
+    <author><name>A</name></author>
+    <thread dsq:id="1001" />
+  </post>
+  <post dsq:id="2002">
+    <message><![CDATA[<p>reply</p>]]></message>
+    <createdAt>2023-01-02T00:00:00Z</createdAt>
+    <isDeleted>false</isDeleted>
+    <isSpam>false</isSpam>
+    <author><name>B</name></author>
+    <thread dsq:id="1001" />
+    <parent dsq:id="2001" />
+  </post>
+</disqus>`;
+    const res = await adminCall({ event: "COMMENT_IMPORT_FOR_ADMIN", source: "disqus", file });
+    expect(String(res.body.log)).toContain("导入成功 2 条评论");
+    const { body } = await call({ event: "COMMENT_GET", url: "/p/disqus" });
+    const data = body.data as Array<{ id: string; replies: Array<{ id: string }> }>;
+    expect(data.map((c) => c.id)).toEqual(["2001"]);
+    expect(data[0].replies.map((c) => c.id)).toEqual(["2002"]);
+  });
+
   it("COMMENT_DELETE_FOR_ADMIN：删除评论", async () => {
     const submit = await adminCall({
       event: "COMMENT_SUBMIT",

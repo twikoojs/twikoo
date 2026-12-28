@@ -59,7 +59,7 @@ const CHANNELS: Array<{
   /** URL 解码后的路径断言（bark 等 GET 路径形态） */
   urlContainsDecoded?: string[];
 }> = [
-  { channel: "qmsg", urlContains: "qmsg.zendee.cn/send/T0KEN", bodyContains: ["正文内容"] },
+  { channel: "qmsg", urlContains: "qmsg.zendee.cn/v3/send/T0KEN", bodyContains: ["正文内容"] },
   { channel: "serverchan", urlContains: "sc.ftqq.com/T0KEN.send", bodyContains: ["正文内容"] },
   { channel: "pushplus", urlContains: "www.pushplus.plus", bodyContains: ["正文内容"] },
   { channel: "dingtalk", urlContains: "oapi.dingtalk.com/robot/send", bodyContains: ["正文内容"] },
@@ -430,5 +430,60 @@ describe("Markdown 转纯文本（getTxt：remove-markdown）", () => {
     await notice("pushplus", { token: "T0KEN", content: "第一行\n第二行" } as never);
     const body = JSON.parse(bodyText(httpCalls[httpCalls.length - 1].body)) as { title: string };
     expect(body.title).toBe("第一行");
+  });
+});
+
+/** Qmsg v3.0 接口与旧版参数兼容性测试 */
+describe("Qmsg v3.0 渠道", () => {
+  /** 验证单聊推送走 /v3/send/{token} 且不携带 group / qq / bot 参数 */
+  it("默认单聊走 /v3/send/{token} 且不带 group/qq/bot", async () => {
+    await notice("qmsg", {
+      ...base,
+      options: { qmsg: { url: "https://qmsg.example/", qq: "10001", bot: "99999" } },
+    } as never);
+    const call = httpCalls[httpCalls.length - 1];
+    expect(call.url).toBe("https://qmsg.example/v3/send/T0KEN");
+    const params = new URLSearchParams(bodyText(call.body));
+    expect(params.get("msg")).toContain("正文内容");
+    expect(params.has("group")).toBe(false);
+    expect(params.has("qq")).toBe(false);
+    expect(params.has("bot")).toBe(false);
+  });
+
+  /** 验证 v3 group 字符串参数透传为表单字段 */
+  it("v3 群号字符串参数作为 group 表单字段发送", async () => {
+    await notice("qmsg", {
+      ...base,
+      options: { qmsg: { group: "123456789" } },
+    } as never);
+    const call = httpCalls[httpCalls.length - 1];
+    expect(call.url).toBe("https://qmsg.zendee.cn/v3/send/T0KEN");
+    const params = new URLSearchParams(bodyText(call.body));
+    expect(params.get("group")).toBe("123456789");
+  });
+
+  /** 验证兼容旧版 { group: true, qq: "群号" } 写法 */
+  it("兼容旧版 { group: true, qq } 映射为 v3 group 参数", async () => {
+    await notice("qmsg", {
+      ...base,
+      options: { qmsg: { group: true, qq: "987654321" } },
+    } as never);
+    const call = httpCalls[httpCalls.length - 1];
+    expect(call.url).toBe("https://qmsg.zendee.cn/v3/send/T0KEN");
+    const params = new URLSearchParams(bodyText(call.body));
+    expect(params.get("group")).toBe("987654321");
+    expect(params.has("qq")).toBe(false);
+  });
+
+  /** 验证旧版 { group: true } 缺省 qq 时显式报错，避免静默误发为私聊 */
+  it("旧版 { group: true } 缺省 qq 时返回错误且不发起请求", async () => {
+    const beforeCount = httpCalls.length;
+    const result = await notice("qmsg", {
+      ...base,
+      options: { qmsg: { group: true } },
+    } as never);
+    expect(result.error).toBeInstanceOf(Error);
+    expect(String(result.error?.message)).toContain("group");
+    expect(httpCalls).toHaveLength(beforeCount);
   });
 });

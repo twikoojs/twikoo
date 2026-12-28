@@ -71,12 +71,24 @@ export interface NoticeOptions {
     verifyPay?: boolean;
   };
   /**
-   * QMsg酱通知方式的参数配置
+   * QMsg酱通知方式的参数配置（v3.0）
    */
   qmsg?: {
+    /**
+     * @deprecated QMsg v3 已不再使用 qq 参数（仅在与 `group: true` 同时传入时作为兼容群号）
+     */
     qq?: string;
+    /**
+     * 自定义服务地址（默认 `https://qmsg.zendee.cn`）
+     */
     url?: string;
-    group?: boolean;
+    /**
+     * QQ 群号（v3.0 中 `group` 改为群号字符串参数；传 `true` 时会回退读取旧版 `qq` 字段）
+     */
+    group?: string | boolean;
+    /**
+     * @deprecated QMsg v3 已不再使用 bot 参数
+     */
     bot?: string;
   };
   onebot?: {
@@ -291,11 +303,11 @@ async function noticeWebhook(options: CommonOptions) {
 }
 
 /**
- * https://qmsg.zendee.cn/
+ * QMsg 酱 v3.0 推送（https://qmsg.zendee.cn/）
  */
 async function noticeQmsg(options: CommonOptions) {
   checkParameters(options, ["token", "content"]);
-  const url = options?.options?.qmsg?.url || "https://qmsg.zendee.cn";
+  const baseUrl = (options?.options?.qmsg?.url || "https://qmsg.zendee.cn").replace(/\/+$/, "");
   let msg = getTxt(options.content);
   if (options.title) {
     msg = `${options.title}\n${msg}`;
@@ -303,22 +315,26 @@ async function noticeQmsg(options: CommonOptions) {
   // 移除网址和 IP 以避免 Qmsg 酱被 Tencent 封号
   msg = removeUrlAndIp(msg);
   const param = new URLSearchParams({ msg });
-  const qq = options?.options?.qmsg?.qq || false;
-  if (qq) {
-    param.append("qq", qq);
+  const rawGroup = options?.options?.qmsg?.group;
+  // v3.0 群推送不再有独立 /group 端点，必须显式传入群号；若仅传 group: true 且无 qq 则报错，避免静默发成私聊
+  if (rawGroup === true && !options?.options?.qmsg?.qq) {
+    throw new Error(
+      "Qmsg v3.0 群推送需要指定群号：请在 options.qmsg.group 中填写群号字符串（或同时提供旧版 qq 字段）",
+    );
   }
-  const bot = options?.options?.qmsg?.bot || false;
-  if (bot) {
-    param.append("bot", bot);
+  // v3.0 通过 group 参数指定群号；兼容旧版 { group: true, qq: "群号" } 写法
+  const group =
+    typeof rawGroup === "string" && rawGroup
+      ? rawGroup
+      : rawGroup === true && options?.options?.qmsg?.qq
+        ? options.options.qmsg.qq
+        : "";
+  if (group) {
+    param.append("group", group);
   }
-  const group = options?.options?.qmsg?.group || false;
-  const response = await httpPost(
-    `${url}/${group ? "group" : "send"}/${options.token}`,
-    param.toString(),
-    {
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    },
-  );
+  const response = await httpPost(`${baseUrl}/v3/send/${options.token}`, param.toString(), {
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+  });
   return response.data;
 }
 

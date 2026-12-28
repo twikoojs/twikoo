@@ -34,7 +34,7 @@ import {
 // handlers/index.ts 注册），构建器必然把它放进主 chunk，动态导入只会得到
 // [INEFFECTIVE_DYNAMIC_IMPORT]（无法拆出独立 chunk）。@cap.js/server 是本包常规
 // dependency（非 optional peer），无「未安装则加载失败」顾虑，故无需惰性装载。
-import { createCap, databaseCapStorage, isBuiltinCap, validateToken } from "../services/cap";
+import { getCapForDatabase, isBuiltinCap, validateToken } from "../services/cap";
 
 /**
  * 安全字符串化（字段值非字符串时 JSON 化，避免 [object Object]）。
@@ -165,7 +165,7 @@ async function checkCaptcha(ctx: Parameters<EventHandler>[0]): Promise<void> {
     await checkCapCaptcha(
       {
         capToken: comment.capToken as string,
-        cap: createCap(databaseCapStorage(adapters.database)),
+        cap: getCapForDatabase(adapters.database),
       },
       validateToken as (cap: unknown, token: string) => Promise<boolean>,
     );

@@ -178,6 +178,25 @@ async function readConfig(
   }
 }
 
+/** 日志脱敏字段：防止请求参数日志（含异常路径）明文泄露凭证 */
+const SENSITIVE_BODY_KEYS = ["accessToken", "password", "newPassword", "capToken"] as const;
+
+/**
+ * 浅拷贝请求体并脱敏敏感字段（仅用于日志输出，不修改原请求对象）。
+ * @param body 原始请求体
+ * @returns 脱敏后的浅拷贝对象
+ */
+function redactRequestBody(body: TkRequest["body"]): Record<string, unknown> {
+  if (!body || typeof body !== "object") return {};
+  const copy: Record<string, unknown> = { ...body };
+  for (const key of SENSITIVE_BODY_KEYS) {
+    if (key in copy && copy[key]) {
+      copy[key] = "[REDACTED]";
+    }
+  }
+  return copy;
+}
+
 /**
  * 错误消息提取（1.x `e.message` 语义；非 Error 值 String 化）。
  * @param e 捕获值
@@ -232,13 +251,13 @@ export function createPipeline(adapters: TkAdapters) {
         adapters,
         logger,
       };
-      logger.verbose("请求函数：", request.body.event, "请求参数：", request.body);
+      logger.verbose("请求函数：", request.body.event, "请求参数：", redactRequestBody(request.body));
       body = await dispatch(ctx);
     } catch (e) {
       logger.error(
         "Twikoo 遇到错误，请参考以下错误信息。如有疑问，请反馈至 https://github.com/twikoojs/twikoo/issues",
       );
-      logger.error("请求参数：", request.body);
+      logger.error("请求参数：", redactRequestBody(request.body));
       logger.error("错误信息：", e);
       // 只回 code + message：聚合日志含请求参数与来访 IP，留在服务端，不回传前端
       body = {

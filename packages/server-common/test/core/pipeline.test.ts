@@ -358,6 +358,32 @@ describe("pipeline 八步编排", () => {
     expect(res.body).not.toHaveProperty("log");
   });
 
+  /** 验证异常日志对敏感请求字段脱敏且不修改原请求体（#1305） */
+  it("异常日志对 accessToken / password / capToken 脱敏且不改动原请求体", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    registerHandler("COUNTER_GET" as TwikooEvent, () => {
+      throw new Error("boom");
+    });
+    const body = {
+      event: "COUNTER_GET" as TwikooEvent,
+      accessToken: "secret-access-token",
+      password: "secret-password",
+      newPassword: "secret-new-password",
+      capToken: "secret-cap-token",
+      nick: "访客",
+    };
+    const handler = createHandler(createMemoryAdapters());
+    await handler(makeRequest({ body }));
+    const logged = errorSpy.mock.calls.flat().map(String).join("\n");
+    expect(logged).not.toContain("secret-access-token");
+    expect(logged).not.toContain("secret-password");
+    expect(logged).not.toContain("secret-new-password");
+    expect(logged).not.toContain("secret-cap-token");
+    expect(logged).toContain("[REDACTED]");
+    expect(logged).toContain("访客");
+    expect(body.accessToken).toBe("secret-access-token");
+  });
+
   it("readConfig 失败降级为空配置（请求不失败）", async () => {
     const adapters = createMemoryAdapters();
     adapters.database.getConfig = async () => {

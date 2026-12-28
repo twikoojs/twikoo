@@ -41,7 +41,13 @@ import {
 } from "../../src/services/comment-query";
 import { createRequestLogger } from "../../src/utils/logger";
 import type { PipelineContext } from "../../src/core/types";
-import { createCap, databaseCapStorage, isBuiltinCap, validateToken } from "../../src/services/cap";
+import {
+  createCap,
+  databaseCapStorage,
+  getCapForDatabase,
+  isBuiltinCap,
+  validateToken,
+} from "../../src/services/cap";
 import { parseImage } from "../../src/services/upload";
 import { preCheckSpam } from "../../src/services/spam";
 import { createMemoryAdapters } from "../utils/memory-adapters";
@@ -823,6 +829,21 @@ describe("Cap 服务（services/cap）", () => {
     const cap = createCap(databaseCapStorage(createMemoryAdapters().database));
     expect(await validateToken(cap, "")).toBe(false);
     expect(await validateToken(cap, "invalid-token")).toBe(false);
+  });
+
+  /** 验证同一 Database 复用 Cap 单例，避免重复绑定 process 监听器（#1305） */
+  it("getCapForDatabase：同一 Database 复用单例，避免重复绑定 process 监听器", () => {
+    const db1 = createMemoryAdapters().database;
+    const db2 = createMemoryAdapters().database;
+    const before = process.listenerCount("beforeExit");
+    const cap1a = getCapForDatabase(db1);
+    const afterFirst = process.listenerCount("beforeExit");
+    const cap1b = getCapForDatabase(db1);
+    const afterSecond = process.listenerCount("beforeExit");
+    expect(cap1b).toBe(cap1a);
+    expect(afterSecond).toBe(afterFirst);
+    expect(afterFirst - before).toBeLessThanOrEqual(1);
+    expect(getCapForDatabase(db2)).not.toBe(cap1a);
   });
 });
 

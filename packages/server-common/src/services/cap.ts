@@ -88,6 +88,9 @@ export function databaseCapStorage(db: Database): Storage {
   };
 }
 
+/** 按 Database 实例缓存 Cap 实例（避免 @cap.js/server 重复挂载 process 监听器导致泄漏与告警，见 #1305） */
+const dbCapCache = new WeakMap<Database, Cap>();
+
 /**
  * 创建内嵌 Cap 实例（1.x createCap 对齐；noFSState 免文件状态）。
  * @param storage 存储适配器（缺省内存形态，由 Cap 库内部处理）
@@ -98,6 +101,23 @@ export function createCap(storage?: Storage): Cap {
     noFSState: true,
     storage: storage as never,
   });
+}
+
+/**
+ * 获取或创建绑定指定 Database 的内嵌 Cap 单例。
+ *
+ * `@cap.js/server` 构造函数会无条件向 `process` 注册 `beforeExit` 与
+ * `SIGINT`/`SIGTERM`/`SIGQUIT` 监听器；逐请求 `new Cap()` 会触发
+ * `MaxListenersExceededWarning` 并永久持有 `Database` 引用导致泄漏（#1305）。
+ * @param db 数据库句柄
+ * @returns 复用后的 Cap 实例
+ */
+export function getCapForDatabase(db: Database): Cap {
+  const cached = dbCapCache.get(db);
+  if (cached) return cached;
+  const cap = createCap(databaseCapStorage(db));
+  dbCapCache.set(db, cap);
+  return cap;
 }
 
 /**
@@ -165,7 +185,7 @@ export async function capChallenge(options: {
   if (!isBuiltinCap(config)) {
     return { code: RES_CODE.FAIL, message: "内嵌 Cap 未启用" };
   }
-  const data = await createChallenge(createCap(databaseCapStorage(db)));
+  const data = await createChallenge(getCapForDatabase(db));
   return { code: RES_CODE.SUCCESS, ...data };
 }
 
@@ -183,6 +203,6 @@ export async function capRedeem(options: {
   if (!isBuiltinCap(config)) {
     return { code: RES_CODE.FAIL, message: "内嵌 Cap 未启用" };
   }
-  const data = await redeemChallenge(createCap(databaseCapStorage(db)), body);
+  const data = await redeemChallenge(getCapForDatabase(db), body);
   return { code: RES_CODE.SUCCESS, ...data };
 }

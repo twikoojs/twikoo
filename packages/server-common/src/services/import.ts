@@ -170,28 +170,22 @@ export async function commentImportDisqus(
   const { thread, post } = root.disqus;
   /** 字段取值辅助（XML 数组形态） */
   const at = (v: unknown): unknown => (Array.isArray(v) ? v[0] : v);
-  /**
-   *
-   */
-  const attr = (v: unknown): unknown =>
-    Array.isArray(v) ? (v[0] as { $?: { "dsq:id"?: string } })?.$?.["dsq:id"] : undefined;
+  /** 读取元素自身的 dsq:id（xml2js 将属性放在 $ 对象中） */
+  const dsqId = (el: unknown): string | undefined =>
+    (el as { $?: { "dsq:id"?: string } } | null | undefined)?.$?.["dsq:id"];
   const comments: CommentDoc[] = [];
   /**
    *
    */
   const getParent = (p: Record<string, unknown>): Record<string, unknown> | null => {
-    const parentId = attr(p.parent);
+    const parentId = dsqId(at(p.parent));
     if (!parentId) return null;
-    return (
-      post.find(
-        (item) => (item.$ as Record<string, string> | undefined)?.["dsq:id"] === parentId,
-      ) ?? null
-    );
+    return post.find((item) => dsqId(item) === parentId) ?? null;
   };
   let threads: Array<{ id: unknown; url?: unknown; href?: unknown }> = [];
   try {
     threads = thread.map((t) => ({
-      id: attr(t.$),
+      id: dsqId(t),
       url: at(t.id),
       href: at(t.link),
     }));
@@ -201,9 +195,9 @@ export async function commentImportDisqus(
   }
   log(`共 ${post.length} 条评论`);
   for (const p of post) {
-    const postId = attr(p.$);
+    const postId = dsqId(p);
     try {
-      const threadId = attr(p.thread);
+      const threadId = dsqId(at(p.thread));
       const t = threads.find((item) => item.id === threadId);
       const parent = getParent(p);
       let rootPost: Record<string, unknown> | null = null;
@@ -219,7 +213,7 @@ export async function commentImportDisqus(
       const threadHref = typeof t?.href === "string" ? t.href : undefined;
       const author = p.author as Array<{ name?: string[] }> | undefined;
       comments.push({
-        _id: postId as string,
+        _id: postId,
         nick: author?.[0]?.name?.[0],
         mail: "",
         link: "",
@@ -236,8 +230,8 @@ export async function commentImportDisqus(
         ip: "",
         isSpam: at(p.isSpam) === "true" || at(p.isDeleted) === "true",
         master: false,
-        pid: parent ? (parent.$ as Record<string, string> | undefined)?.["dsq:id"] : undefined,
-        rid: rootPost ? (rootPost.$ as Record<string, string> | undefined)?.["dsq:id"] : undefined,
+        pid: dsqId(parent),
+        rid: dsqId(rootPost),
         created: new Date(at(p.createdAt) as string).getTime(),
         updated: Date.now(),
       });

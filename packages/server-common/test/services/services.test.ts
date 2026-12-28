@@ -157,6 +157,8 @@ describe("导入器（services/import）", () => {
     };
     const res = await commentImportDisqus(disqusDb, logFn, caps);
     expect(res).toHaveLength(2);
+    expect(res?.map((c) => c._id)).toEqual(["p1", "p2"]);
+    expect(res?.map((c) => c.url)).toEqual(["/p/1", "/p/1"]);
     expect(res?.[1].pid).toBe("p1");
     expect(res?.[1].rid).toBe("p1");
     expect(res?.[1].isSpam).toBe(true);

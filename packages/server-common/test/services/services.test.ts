@@ -41,7 +41,13 @@ import {
 } from "../../src/services/comment-query";
 import { createRequestLogger } from "../../src/utils/logger";
 import type { PipelineContext } from "../../src/core/types";
-import { createCap, databaseCapStorage, isBuiltinCap, validateToken } from "../../src/services/cap";
+import {
+  createCap,
+  databaseCapStorage,
+  getCapForDatabase,
+  isBuiltinCap,
+  validateToken,
+} from "../../src/services/cap";
 import { parseImage } from "../../src/services/upload";
 import { preCheckSpam } from "../../src/services/spam";
 import { createMemoryAdapters } from "../utils/memory-adapters";
@@ -823,6 +829,24 @@ describe("Cap 服务（services/cap）", () => {
     const cap = createCap(databaseCapStorage(createMemoryAdapters().database));
     expect(await validateToken(cap, "")).toBe(false);
     expect(await validateToken(cap, "invalid-token")).toBe(false);
+  });
+
+  /** 验证同一 Database 复用 Cap 单例且 createCap 不泄漏 process 监听器（#1305） */
+  it("getCapForDatabase / createCap：复用单例且不新增 process 监听器", () => {
+    const events = ["beforeExit", "SIGINT", "SIGTERM", "SIGQUIT"] as const;
+    const before = events.map((event) => process.listenerCount(event));
+    const db1 = createMemoryAdapters().database;
+    const db2 = createMemoryAdapters().database;
+    const cap1a = getCapForDatabase(db1);
+    const cap1b = getCapForDatabase(db1);
+    expect(cap1b).toBe(cap1a);
+    expect(getCapForDatabase(db2)).not.toBe(cap1a);
+    // 模拟 Cloudflare Mongo 等每请求新建包装器场景：连续创建 12 个实例也不应泄漏监听器
+    for (let i = 0; i < 12; i++) {
+      createCap(databaseCapStorage(createMemoryAdapters().database));
+    }
+    const after = events.map((event) => process.listenerCount(event));
+    expect(after).toEqual(before);
   });
 });
 

@@ -88,16 +88,66 @@ export function databaseCapStorage(db: Database): Storage {
   };
 }
 
+/** 按 Database 实例缓存 Cap 实例（避免长生命周期数据库重复初始化，见 #1305） */
+const dbCapCache = new WeakMap<Database, Cap>();
+
+/** `@cap.js/server` 构造函数无条件挂载的进程事件（需摘除以防泄漏与退出竞争） */
+const CAP_PROCESS_EVENTS = ["beforeExit", "SIGINT", "SIGTERM", "SIGQUIT"] as const;
+
 /**
  * 创建内嵌 Cap 实例（1.x createCap 对齐；noFSState 免文件状态）。
+ *
+ * `@cap.js/server@4.0.5` 构造函数会无条件向 `process` 注册 `beforeExit` 与
+ * `SIGINT`/`SIGTERM`/`SIGQUIT` 监听器；即使按 `Database` 缓存，在每请求新建
+ * 数据库包装器（如 Cloudflare MongoDB）或关闭/替换数据库时仍会持续泄漏监听器
+ * 与已关闭数据库引用，且其信号回调会直接 `process.exit(0)` 与宿主优雅退出竞争。
+ * 本函数在构造完成后摘除此次新增的监听器；过期数据清理由 `_lazyCleanup()` 按需触发。
  * @param storage 存储适配器（缺省内存形态，由 Cap 库内部处理）
  * @returns Cap 实例
  */
 export function createCap(storage?: Storage): Cap {
-  return new Cap({
-    noFSState: true,
-    storage: storage as never,
-  });
+  const canManageProcessListeners =
+    typeof process !== "undefined" &&
+    typeof process.listeners === "function" &&
+    typeof process.removeListener === "function";
+  /** 构造前各进程事件的既有监听器快照 */
+  const before = new Map<string, Set<(...args: unknown[]) => void>>();
+  if (canManageProcessListeners) {
+    for (const event of CAP_PROCESS_EVENTS) {
+      before.set(event, new Set(process.listeners(event) as Array<(...args: unknown[]) => void>));
+    }
+  }
+  try {
+    return new Cap({
+      noFSState: true,
+      storage: storage as never,
+    });
+  } finally {
+    if (canManageProcessListeners) {
+      for (const event of CAP_PROCESS_EVENTS) {
+        const existing = before.get(event);
+        if (!existing) continue;
+        for (const listener of process.listeners(event) as Array<(...args: unknown[]) => void>) {
+          if (!existing.has(listener)) {
+            process.removeListener(event, listener);
+          }
+        }
+      }
+    }
+  }
+}
+
+/**
+ * 获取或创建绑定指定 Database 的内嵌 Cap 单例（长生命周期适配器复用同一实例）。
+ * @param db 数据库句柄
+ * @returns 复用后的 Cap 实例
+ */
+export function getCapForDatabase(db: Database): Cap {
+  const cached = dbCapCache.get(db);
+  if (cached) return cached;
+  const cap = createCap(databaseCapStorage(db));
+  dbCapCache.set(db, cap);
+  return cap;
 }
 
 /**
@@ -165,7 +215,7 @@ export async function capChallenge(options: {
   if (!isBuiltinCap(config)) {
     return { code: RES_CODE.FAIL, message: "内嵌 Cap 未启用" };
   }
-  const data = await createChallenge(createCap(databaseCapStorage(db)));
+  const data = await createChallenge(getCapForDatabase(db));
   return { code: RES_CODE.SUCCESS, ...data };
 }
 
@@ -183,6 +233,6 @@ export async function capRedeem(options: {
   if (!isBuiltinCap(config)) {
     return { code: RES_CODE.FAIL, message: "内嵌 Cap 未启用" };
   }
-  const data = await redeemChallenge(createCap(databaseCapStorage(db)), body);
+  const data = await redeemChallenge(getCapForDatabase(db), body);
   return { code: RES_CODE.SUCCESS, ...data };
 }

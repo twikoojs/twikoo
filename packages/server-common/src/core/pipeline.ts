@@ -178,6 +178,34 @@ async function readConfig(
   }
 }
 
+/** 日志脱敏键名匹配：覆盖凭证、密钥、CAPTCHA 证明及管理员配置机密字段 */
+const SENSITIVE_LOG_KEY_RE =
+  /^(solutions|credentials|authorization|cookie|accessToken|capToken|turnstileToken|geeTestPassToken|geeTestCaptchaOutput|geeTestLotNumber|token|password|newPassword|pass|ADMIN_PASS|SMTP_PASS|AKISMET_KEY|QCLOUD_SECRET_ID|QCLOUD_SECRET_KEY|CAP_SECRET_KEY|TURNSTILE_SECRET_KEY|GEETEST_CAPTCHA_KEY|PUSHOO_TOKEN|IMAGE_CDN_TOKEN|AI_API_KEY)$|(?:pass(?:word)?|secret|token|secret[-_]?key|api[-_]?key|private[-_]?key|captcha[-_]?key|akismet[-_]?key)$/i;
+
+/**
+ * 递归脱敏对象或数组中的敏感字段（仅用于日志输出，不修改原对象，防循环引用）。
+ * @param value 任意待记录的值
+ * @param seen 已访问对象集合（防循环引用）
+ * @returns 脱敏后的值
+ */
+export function redactLogValue(value: unknown, seen: WeakSet<object> = new WeakSet()): unknown {
+  if (!value || typeof value !== "object") return value;
+  if (seen.has(value)) return "[Circular]";
+  seen.add(value);
+  if (Array.isArray(value)) {
+    return value.map((item) => redactLogValue(item, seen));
+  }
+  const copy: Record<string, unknown> = {};
+  for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+    if (SENSITIVE_LOG_KEY_RE.test(key) && entry !== undefined && entry !== null && entry !== "") {
+      copy[key] = "[REDACTED]";
+    } else {
+      copy[key] = redactLogValue(entry, seen);
+    }
+  }
+  return copy;
+}
+
 /**
  * 错误消息提取（1.x `e.message` 语义；非 Error 值 String 化）。
  * @param e 捕获值
@@ -232,13 +260,13 @@ export function createPipeline(adapters: TkAdapters) {
         adapters,
         logger,
       };
-      logger.verbose("请求函数：", request.body.event, "请求参数：", request.body);
+      logger.verbose("请求函数：", request.body.event, "请求参数：", redactLogValue(request.body));
       body = await dispatch(ctx);
     } catch (e) {
       logger.error(
         "Twikoo 遇到错误，请参考以下错误信息。如有疑问，请反馈至 https://github.com/twikoojs/twikoo/issues",
       );
-      logger.error("请求参数：", request.body);
+      logger.error("请求参数：", redactLogValue(request.body));
       logger.error("错误信息：", e);
       // 只回 code + message：聚合日志含请求参数与来访 IP，留在服务端，不回传前端
       body = {
@@ -254,7 +282,7 @@ export function createPipeline(adapters: TkAdapters) {
     if (!body.code && !request.body.accessToken) {
       body.accessToken = accessToken;
     }
-    logger.verbose("请求返回：", body);
+    logger.verbose("请求返回：", redactLogValue(body));
     return { status, body, headers };
   };
 }

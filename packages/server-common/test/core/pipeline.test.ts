@@ -29,6 +29,7 @@ import {
 import type { CommentDoc, TkAdapters } from "../../src/index";
 import { registerDefaultHandlers } from "../../src/handlers";
 import { getPostSubmitService } from "../../src/services/post-submit";
+import { redactLogValue } from "../../src/core/pipeline";
 import { RecordingDispatcher, createMemoryAdapters, makeRequest } from "../utils/memory-adapters";
 
 afterEach(() => {
@@ -356,6 +357,66 @@ describe("pipeline 八步编排", () => {
     expect(res.body.message).toBe("boom");
     // 聚合日志含请求参数与来访 IP，只留在服务端
     expect(res.body).not.toHaveProperty("log");
+  });
+
+  /** 验证异常日志对敏感请求字段（含嵌套 config 与 CAPTCHA 证明）脱敏且不改动原请求体（#1305） */
+  it("异常日志递归脱敏敏感字段与响应 accessToken 且不改动原请求体", async () => {
+    // 吞掉控制台错误输出，避免测试日志噪声并采集记录内容
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    // 注册必抛错处理器以触发异常日志分支
+    registerHandler("COUNTER_GET" as TwikooEvent, () => {
+      throw new Error("boom");
+    });
+    const configPayload = {
+      SMTP_PASS: "secret-smtp-pass",
+      CAP_SECRET_KEY: "secret-cap-key",
+      CREDENTIALS: { private_key: "secret-private-key" },
+      SITE_NAME: "Twikoo 博客",
+    };
+    const body = {
+      event: "COUNTER_GET" as TwikooEvent,
+      accessToken: "secret-access-token",
+      password: "secret-password",
+      newPassword: "secret-new-password",
+      capToken: "secret-cap-token",
+      turnstileToken: "secret-turnstile-token",
+      geeTestPassToken: "secret-geetest-token",
+      token: "secret-challenge-token",
+      solutions: [1, 2, 3],
+      config: configPayload,
+      nick: "访客",
+    };
+    const handler = createHandler(createMemoryAdapters());
+    await handler(makeRequest({ body }));
+    const logged = errorSpy.mock.calls.flat().map(String).join("\n");
+    for (const secret of [
+      "secret-access-token",
+      "secret-password",
+      "secret-new-password",
+      "secret-cap-token",
+      "secret-turnstile-token",
+      "secret-geetest-token",
+      "secret-challenge-token",
+      "secret-smtp-pass",
+      "secret-cap-key",
+      "secret-private-key",
+      "[1,2,3]",
+    ]) {
+      expect(logged).not.toContain(secret);
+    }
+    expect(logged).toContain("[REDACTED]");
+    expect(logged).toContain("访客");
+    expect(logged).toContain("Twikoo 博客");
+    expect(body.accessToken).toBe("secret-access-token");
+    expect(body.config.SMTP_PASS).toBe("secret-smtp-pass");
+    // 响应体脱敏（含自动回填的 accessToken）及循环引用防护
+    const circular: Record<string, unknown> = { accessToken: "gen-token", code: 0 };
+    circular.self = circular;
+    expect(redactLogValue(circular)).toEqual({
+      accessToken: "[REDACTED]",
+      code: 0,
+      self: "[Circular]",
+    });
   });
 
   it("readConfig 失败降级为空配置（请求不失败）", async () => {

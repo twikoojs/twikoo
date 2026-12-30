@@ -305,7 +305,7 @@ const VPNDETECTION_FLAGS: Record<string, string> = { vpn: "is_vpn", tor: "is_tor
 /**
  * VPN / Tor 检测（VPNDetection）。
  *
- * 只发送评论者的 IP 地址；内网与保留地址不查询。
+ * 只发送评论者的 IP 地址；本机与内网地址不查询。
  * @param comment 评论数据
  * @param config 全量配置
  * @returns 是否通过 VPN 或 Tor 发布；请求失败时抛错，由 postCheckSpam 统一降级为 undefined

@@ -379,6 +379,7 @@ describe("postCheckSpam 分支（services/spam）", () => {
   });
 
   describe("VPNDetection", () => {
+    /** 模拟 VPNDetection 接口的响应，返回 fetch 桩以便检查请求 */
     const answer = (body: unknown, status = 200) => {
       const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(
         async () => new Response(JSON.stringify(body), { status }),
@@ -386,6 +387,7 @@ describe("postCheckSpam 分支（services/spam）", () => {
       vi.stubGlobal("fetch", fetchMock);
       return fetchMock;
     };
+    /** 以给定配置与评论运行 postCheckSpam，默认已配置 Key 且 IP 为公网地址 */
     const check = (config: Record<string, unknown>, comment: Record<string, unknown> = {}) =>
       postCheckSpam({
         comment: { _id: "x", nick: "reader", comment: "hello", ip: "203.0.113.7", ...comment },
@@ -414,6 +416,7 @@ describe("postCheckSpam 分支（services/spam）", () => {
       expect(url).toBe("https://api.vpndetection.io/203.0.113.7");
       expect(init.headers).toMatchObject({ Authorization: "Bearer vpnd_test" });
       expect(init.body).toBeUndefined();
+      expect(JSON.stringify(init)).not.toMatch(/hello|reader/);
     });
 
     it.each([

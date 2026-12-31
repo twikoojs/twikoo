@@ -150,6 +150,17 @@ Jev 会综合评论正文、昵称和网址进行判断。例如正文看起来�
 
 只会使用第一个已配置的服务。如果已经配置腾讯云内容安全或 Akismet，则不会调用 Jev；如果配置了 Jev，则不会继续调用 LLM。
 
+### 配置 VPNDetection
+
+[VPNDetection](https://vpndetection.io/) 会查询每条评论的来源 IP 地址。如果来自 VPN 或 Tor，评论会被标记为垃圾评论，您可以在管理面板中恢复。它与上面的反垃圾服务同时生效，已被判定为垃圾的评论不会再查询。
+
+获取[免费的 API Key](https://app.vpndetection.io/auth/signup) 后，在 Twikoo 管理面板的「反垃圾」配置中填写：
+
+- `VPNDETECTION_KEY`：VPNDetection API 密钥。
+- `VPNDETECTION_TYPES`：哪些评论会被标记，`vpn`、`tor` 或两者，用逗号分隔，默认 `vpn,tor`。
+
+很多读者平时就在使用 VPN，如果被标记的评论过多，可将 `VPNDETECTION_TYPES` 设为 `tor`。评论者的 IP 地址会发送至 `api.vpndetection.io`（[服务条款](https://vpndetection.io/terms)、[隐私政策](https://vpndetection.io/privacy)），评论的其他内容不会发送。查询失败时，评论照常显示。
+
 ### 配置 LLM 反垃圾服务
 
 使用 [OpenAI SDK](https://www.npmjs.com/package/openai) 兼容的 API 服务（如 DeepSeek, OpenAI 等）来实现更智能的垃圾评论检测。管理员可以自定义提示词，灵活定义何为“垃圾评论”。

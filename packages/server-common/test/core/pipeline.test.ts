@@ -370,6 +370,7 @@ describe("pipeline 八步编排", () => {
     const configPayload = {
       SMTP_PASS: "secret-smtp-pass",
       CAP_SECRET_KEY: "secret-cap-key",
+      VPNDETECTION_KEY: "secret-vpndetection-key",
       CREDENTIALS: { private_key: "secret-private-key" },
       SITE_NAME: "Twikoo 博客",
     };
@@ -399,6 +400,7 @@ describe("pipeline 八步编排", () => {
       "secret-challenge-token",
       "secret-smtp-pass",
       "secret-cap-key",
+      "secret-vpndetection-key",
       "secret-private-key",
       "[1,2,3]",
     ]) {

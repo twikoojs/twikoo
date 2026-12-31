@@ -303,19 +303,107 @@ Website: ${commentData.link || ""}`;
 const VPNDETECTION_FLAGS: Record<string, string> = { vpn: "is_vpn", tor: "is_tor" };
 
 /**
+ * 判断 IPv4 四段地址是否属于非公网 / 保留 / 特殊用途网段。
+ * @param a 第 1 段（0–255）
+ * @param b 第 2 段（0–255）
+ * @param c 第 3 段（0–255）
+ * @returns 是否非公网地址
+ */
+function isNonPublicIpv4Octets(a: number, b: number, c: number): boolean {
+  return (
+    a === 0 || // 0.0.0.0/8 本网络
+    a === 10 || // 10.0.0.0/8 内网
+    (a === 100 && b >= 64 && b <= 127) || // 100.64.0.0/10 CGNAT
+    a === 127 || // 127.0.0.0/8 回环
+    (a === 169 && b === 254) || // 169.254.0.0/16 链路本地
+    (a === 172 && b >= 16 && b <= 31) || // 172.16.0.0/12 内网
+    (a === 192 && b === 0 && (c === 0 || c === 2)) || // 192.0.0.0/24 协议分配、192.0.2.0/24 TEST-NET-1
+    (a === 192 && b === 168) || // 192.168.0.0/16 内网
+    (a === 198 && (b === 18 || b === 19)) || // 198.18.0.0/15 基准测试
+    (a === 198 && b === 51 && c === 100) || // 198.51.100.0/24 TEST-NET-2
+    (a === 203 && b === 0 && c === 113) || // 203.0.113.0/24 TEST-NET-3
+    a >= 224 // 224.0.0.0/4 组播、240.0.0.0/4 保留、255.255.255.255 广播
+  );
+}
+
+/**
+ * 将合法 IPv6 字符串展开为 8 个 16 位整数段。
+ * @param ip 经 `isIP()` 校验为 6 的 IPv6 地址
+ * @returns 8 个 16 位整数段；异常格式返回 null
+ */
+function expandIpv6(ip: string): number[] | null {
+  let normalized = ip.toLowerCase();
+  const lastColon = normalized.lastIndexOf(":");
+  const tail = normalized.slice(lastColon + 1);
+  if (tail.includes(".")) {
+    const octets = tail.split(".").map(Number);
+    if (octets.length !== 4 || octets.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) {
+      return null;
+    }
+    const hi = ((octets[0] << 8) | octets[1]).toString(16);
+    const lo = ((octets[2] << 8) | octets[3]).toString(16);
+    normalized = `${normalized.slice(0, lastColon)}:${hi}:${lo}`;
+  }
+  const halves = normalized.split("::");
+  if (halves.length > 2) return null;
+  const left = halves[0] ? halves[0].split(":").map((h) => parseInt(h, 16)) : [];
+  const right =
+    halves.length === 2 && halves[1] ? halves[1].split(":").map((h) => parseInt(h, 16)) : [];
+  const missing = 8 - left.length - right.length;
+  if (missing < 0 || (halves.length === 1 && missing !== 0)) return null;
+  return [...left, ...new Array<number>(missing).fill(0), ...right];
+}
+
+/**
+ * 判断 IP 是否为非法、本机、内网或保留 / 特殊用途地址（避免向外发送）。
+ * @param ip 已剥离 `::ffff:` 前缀的 IP 字符串
+ * @returns 是否应跳过外部查询
+ */
+function isNonPublicIp(ip: string): boolean {
+  const version = isIP(ip);
+  if (version === 4) {
+    const [a, b, c] = ip.split(".").map(Number);
+    return isNonPublicIpv4Octets(a, b, c);
+  }
+  if (version !== 6) return true;
+  const g = expandIpv6(ip);
+  if (!g) return true;
+  const zeroPrefix5 = g[0] === 0 && g[1] === 0 && g[2] === 0 && g[3] === 0 && g[4] === 0;
+  // ::/96（含未指定 :: 与回环 ::1）
+  if (zeroPrefix5 && g[5] === 0) return true;
+  // ::ffff:0:0/96（IPv4 映射地址）按内嵌 IPv4 规则判断
+  if (zeroPrefix5 && g[5] === 0xffff) {
+    return isNonPublicIpv4Octets((g[6] >> 8) & 0xff, g[6] & 0xff, (g[7] >> 8) & 0xff);
+  }
+  // 64:ff9b::/96 与 64:ff9b:1::/48（NAT64）
+  if (g[0] === 0x0064 && g[1] === 0xff9b) {
+    if (g[2] === 0 && g[3] === 0 && g[4] === 0 && g[5] === 0) return true;
+    if (g[2] === 1) return true;
+  }
+  // 100::/64（丢弃前缀）
+  if (g[0] === 0x0100 && g[1] === 0 && g[2] === 0 && g[3] === 0) return true;
+  // 2001:db8::/32（文档保留）
+  if (g[0] === 0x2001 && g[1] === 0x0db8) return true;
+  // fc00::/7（唯一本地地址）
+  if ((g[0] & 0xfe00) === 0xfc00) return true;
+  // fe80::/10（链路本地）
+  if ((g[0] & 0xffc0) === 0xfe80) return true;
+  // ff00::/8（组播）
+  if ((g[0] & 0xff00) === 0xff00) return true;
+  return false;
+}
+
+/**
  * VPN / Tor 检测（VPNDetection）。
  *
- * 只发送评论者的 IP 地址；本机与内网地址不查询。
+ * 只发送评论者的 IP 地址；本机、内网及保留地址不查询。
  * @param comment 评论数据
  * @param config 全量配置
  * @returns 是否通过 VPN 或 Tor 发布；请求失败时抛错，由 postCheckSpam 统一降级为 undefined
  */
 async function checkByVpnDetection(comment: CommentDoc, config: ConfigData): Promise<boolean> {
   const ip = String(comment.ip || "").replace(/^::ffff:(?=\d+\.)/i, "");
-  if (
-    !isIP(ip) ||
-    /^(?:10\.|127\.|169\.254\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|::1$|f[cd]|fe80:)/i.test(ip)
-  ) {
+  if (isNonPublicIp(ip)) {
     return false;
   }
   const { data } = await httpGet<Record<string, unknown>>(`https://api.vpndetection.io/${ip}`, {
@@ -325,6 +413,10 @@ async function checkByVpnDetection(comment: CommentDoc, config: ConfigData): Pro
     },
     timeout: 5000,
   });
+  // 接口异常返回 200 + null/非对象时按未知处理，避免读取属性抛 TypeError
+  if (!data || typeof data !== "object") {
+    return false;
+  }
   // 返回中没有的字段视为未知，不判定为垃圾
   return String(config.VPNDETECTION_TYPES || "vpn,tor")
     .split(",")
@@ -594,15 +686,19 @@ export async function postCheckSpam(options: {
   logger: RequestLogger;
 }): Promise<boolean | undefined> {
   const { comment, config, caps, logger } = options;
+  if (comment.isSpam) {
+    // 预检测没过的，就不再检测了
+    logger.verbose("垃圾评论检测结果：", true);
+    return true;
+  }
+  if (equalsMail(config.BLOGGER_EMAIL, comment.mail)) {
+    // 博主本人评论，不再检测了
+    logger.verbose("垃圾评论检测结果：", false);
+    return false;
+  }
+  let isSpam: boolean | undefined;
   try {
-    let isSpam: boolean | undefined;
-    if (comment.isSpam) {
-      // 预检测没过的，就不再检测了
-      isSpam = true;
-    } else if (equalsMail(config.BLOGGER_EMAIL, comment.mail)) {
-      // 博主本人评论，不再检测了
-      isSpam = false;
-    } else if (config.QCLOUD_SECRET_ID && config.QCLOUD_SECRET_KEY) {
+    if (config.QCLOUD_SECRET_ID && config.QCLOUD_SECRET_KEY) {
       // 腾讯云内容安全
       const tencentcloudTms = await getTencentcloudTms(caps);
       const ClientCtor = (
@@ -658,18 +754,18 @@ export async function postCheckSpam(options: {
       ).verifyKey();
       if (!isValid) {
         logger.warn("Akismet key 不可用：", config.AKISMET_KEY);
-        return undefined;
+      } else {
+        isSpam = await akismetClient.checkSpam({
+          user_ip: comment.ip,
+          user_agent: comment.ua,
+          permalink: comment.href,
+          comment_type: comment.rid ? "reply" : "comment",
+          comment_author: comment.nick,
+          comment_author_email: comment.mail,
+          comment_author_url: comment.link,
+          comment_content: comment.comment,
+        });
       }
-      isSpam = await akismetClient.checkSpam({
-        user_ip: comment.ip,
-        user_agent: comment.ua,
-        permalink: comment.href,
-        comment_type: comment.rid ? "reply" : "comment",
-        comment_author: comment.nick,
-        comment_author_email: comment.mail,
-        comment_author_url: comment.link,
-        comment_content: comment.comment,
-      });
     } else if (config.JEV_API_KEY) {
       // Jev / System One 概率检测
       isSpam = await checkByJev(comment, config, logger);
@@ -677,20 +773,19 @@ export async function postCheckSpam(options: {
       // 大语言模型检测
       isSpam = await checkByLLM(comment, config, caps, logger);
     }
-    if (
-      !isSpam &&
-      config.VPNDETECTION_KEY &&
-      !equalsMail(config.BLOGGER_EMAIL, comment.mail)
-    ) {
-      // 只看 IP 地址，与上面的内容检测相互独立；已判定为垃圾的不再查询
-      isSpam = await checkByVpnDetection(comment, config);
-    }
-    logger.verbose("垃圾评论检测结果：", isSpam);
-    return isSpam;
   } catch (err) {
     logger.error("垃圾评论检测异常：", err);
-    return undefined;
   }
+  if (!isSpam && config.VPNDETECTION_KEY) {
+    try {
+      // 只看 IP 地址，与上面的内容检测相互独立；即使前者抛错或 Akismet key 无效仍继续筛查
+      isSpam = await checkByVpnDetection(comment, config);
+    } catch (err) {
+      logger.error("VPNDetection 检测异常：", err);
+    }
+  }
+  logger.verbose("垃圾评论检测结果：", isSpam);
+  return isSpam;
 }
 
 /**

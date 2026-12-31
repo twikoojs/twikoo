@@ -390,7 +390,7 @@ describe("postCheckSpam 分支（services/spam）", () => {
     /** 以给定配置与评论运行 postCheckSpam，默认已配置 Key 且 IP 为公网地址 */
     const check = (config: Record<string, unknown>, comment: Record<string, unknown> = {}) =>
       postCheckSpam({
-        comment: { _id: "x", nick: "reader", comment: "hello", ip: "203.0.113.7", ...comment },
+        comment: { _id: "x", nick: "reader", comment: "hello", ip: "81.2.69.142", ...comment },
         config: { VPNDETECTION_KEY: "vpnd_test", ...config },
         caps,
         logger: noopLogger,
@@ -410,10 +410,10 @@ describe("postCheckSpam 分支（services/spam）", () => {
 
     it("只发送 IP 地址", async () => {
       const fetchMock = answer({ is_vpn: false, is_tor: false });
-      await check({}, { ip: "::ffff:203.0.113.7" });
+      await check({}, { ip: "::ffff:81.2.69.142" });
       expect(fetchMock).toHaveBeenCalledTimes(1);
       const [url, init] = fetchMock.mock.calls[0];
-      expect(url).toBe("https://api.vpndetection.io/203.0.113.7");
+      expect(url).toBe("https://api.vpndetection.io/81.2.69.142");
       expect(init.headers).toMatchObject({ Authorization: "Bearer vpnd_test" });
       expect(init.body).toBeUndefined();
       expect(JSON.stringify(init)).not.toMatch(/hello|reader/);
@@ -421,6 +421,18 @@ describe("postCheckSpam 分支（services/spam）", () => {
 
     it.each([
       ["内网地址", {}, { ip: "192.168.1.1" }, false],
+      ["本网络 0.0.0.0", {}, { ip: "0.0.0.0" }, false],
+      ["CGNAT 100.64.0.1", {}, { ip: "100.64.0.1" }, false],
+      ["TEST-NET-1 192.0.2.1", {}, { ip: "192.0.2.1" }, false],
+      ["TEST-NET-3 203.0.113.7", {}, { ip: "203.0.113.7" }, false],
+      ["基准测试 198.18.0.1", {}, { ip: "198.18.0.1" }, false],
+      ["组播 224.0.0.1", {}, { ip: "224.0.0.1" }, false],
+      ["IPv6 未指定 ::", {}, { ip: "::" }, false],
+      ["IPv6 回环展开形式", {}, { ip: "0:0:0:0:0:0:0:1" }, false],
+      ["IPv6 文档保留 2001:db8::1", {}, { ip: "2001:db8::1" }, false],
+      ["IPv6 组播 ff02::1", {}, { ip: "ff02::1" }, false],
+      ["IPv6 映射保留 IPv4", {}, { ip: "::ffff:203.0.113.7" }, false],
+      ["IPv6 十六进制映射保留 IPv4", {}, { ip: "::ffff:c633:6401" }, false],
       ["没有 IP 地址", {}, { ip: undefined }, false],
       ["博主本人", { BLOGGER_EMAIL: "me@t.com" }, { mail: "me@t.com" }, false],
       ["预检测已判定为垃圾", {}, { isSpam: true }, true],
@@ -434,6 +446,57 @@ describe("postCheckSpam 分支（services/spam）", () => {
     it("请求失败 → undefined（失败放行）", async () => {
       answer({ error: "quota" }, 429);
       expect(await check({})).toBeUndefined();
+    });
+
+    /** 验证接口异常返回 200 + null/非对象时安全返回 false */
+    it.each([null, "ok", 123])("200 返回非对象 %j → false", async (body) => {
+      /** 模拟 200 非对象响应 */
+      const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(() =>
+        Promise.resolve(new Response(JSON.stringify(body), { status: 200 })),
+      );
+      vi.stubGlobal("fetch", fetchMock);
+      expect(await check({})).toBe(false);
+    });
+
+    /** 验证 Akismet key 无效时仍继续执行 VPNDetection 检查 */
+    it("Akismet key 无效时仍执行 VPNDetection", async () => {
+      /** 模拟 Akismet verifyKey 返回 false */
+      setLibImporter((specifier) => {
+        if (specifier === "akismet-api") {
+          return Promise.resolve({
+            /** 构造 Akismet 客户端桩 */
+            AkismetClient: class {
+              /** 模拟无效 key */
+              verifyKey = () => Promise.resolve(false);
+              /** 断言不会调用 checkSpam */
+              checkSpam = () => Promise.resolve(false);
+            },
+          });
+        }
+        return Promise.reject(new Error(`unexpected ${specifier}`));
+      });
+      const fetchMock = answer({ is_vpn: true, is_tor: false });
+      expect(await check({ AKISMET_KEY: "bad-key", SITE_URL: "https://t.test" })).toBe(true);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    /** 验证前置内容检测抛错时仍继续执行 VPNDetection 检查 */
+    it("前置内容检测抛错时仍执行 VPNDetection", async () => {
+      /** 模拟 Jev 请求抛错、VPNDetection 正常返回 */
+      const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>((url) => {
+        if (url.includes("vpndetection.io")) {
+          return Promise.resolve(
+            new Response(JSON.stringify({ is_vpn: false, is_tor: true }), { status: 200 }),
+          );
+        }
+        return Promise.reject(new Error("jev down"));
+      });
+      vi.stubGlobal("fetch", fetchMock);
+      expect(await check({ JEV_API_KEY: "jev-key" })).toBe(true);
+      expect(fetchMock).toHaveBeenCalledWith(
+        "https://api.vpndetection.io/81.2.69.142",
+        expect.anything(),
+      );
     });
   });
 

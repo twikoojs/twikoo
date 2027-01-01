@@ -509,12 +509,16 @@ describe("postCheckSpam 分支（services/spam）", () => {
       return fetchMock;
     };
     /** 以给定配置与评论运行 postCheckSpam，默认选用 IP2Location.io 且不配置 Key，IP 为公网地址 */
-    const check = (config: Record<string, unknown>, comment: Record<string, unknown> = {}) =>
+    const check = (
+      config: Record<string, unknown>,
+      comment: Record<string, unknown> = {},
+      logger: RequestLogger = noopLogger,
+    ) =>
       postCheckSpam({
         comment: { _id: "x", nick: "reader", comment: "hello", ip: "81.2.69.142", ...comment },
         config: { VPN_CHECK_PROVIDER: "ip2locationio", ...config },
         caps,
-        logger: noopLogger,
+        logger,
       });
     /** 无 Key 或免费 Key 的真实响应形态（只有 is_proxy） */
     const keyless = (isProxy: boolean) => ({
@@ -632,21 +636,38 @@ describe("postCheckSpam 分支（services/spam）", () => {
       [402, { error: { error_code: 10006, error_message: "Insufficient credits." } }],
       [500, { error: { error_code: 10002, error_message: "Internal server error." } }],
     ])("HTTP %i → undefined（失败放行）", async (status, body) => {
-      answer(body, status);
+      const fetchMock = answer(body, status);
       expect(await check({})).toBeUndefined();
+      expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
     it("请求超时或网络错误 → undefined（失败放行）", async () => {
-      vi.stubGlobal(
-        "fetch",
-        vi.fn(() => Promise.reject(new DOMException("timeout", "TimeoutError"))),
-      );
+      const fetchMock = vi.fn(() => Promise.reject(new DOMException("timeout", "TimeoutError")));
+      vi.stubGlobal("fetch", fetchMock);
       expect(await check({})).toBeUndefined();
+      expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
     it("200 返回错误对象 → false", async () => {
       answer({ error: { error_code: 10001, error_message: "Invalid IP address." } });
       expect(await check({})).toBe(false);
+    });
+
+    it("200 返回错误对象时记录警告且不记录 API Key", async () => {
+      const fetchMock = answer({
+        error: { error_code: 10000, error_message: "Invalid API key: ipl_test" },
+      });
+      const warn = vi.fn();
+      expect(
+        await check({ IP2LOCATION_IO_API_KEY: " ipl_test " }, {}, { ...noopLogger, warn }),
+      ).toBe(false);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith(
+        "IP2Location.io 返回错误：",
+        JSON.stringify({ error_code: 10000, error_message: "Invalid API key: [REDACTED]" }),
+      );
+      expect(JSON.stringify(warn.mock.calls)).not.toContain("ipl_test");
     });
 
     it.each([null, "ok", 123])("200 返回非对象 %j → false", async (body) => {

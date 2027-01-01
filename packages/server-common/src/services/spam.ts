@@ -448,9 +448,14 @@ function useIp2LocationIo(config: ConfigData): boolean {
  * Authorization 请求头发送，不放在 URL 中。
  * @param comment 评论数据
  * @param config 全量配置
+ * @param logger 请求日志
  * @returns 是否通过 VPN、Tor 或代理发布；请求失败时抛错，由 postCheckSpam 统一降级
  */
-async function checkByIp2LocationIo(comment: CommentDoc, config: ConfigData): Promise<boolean> {
+async function checkByIp2LocationIo(
+  comment: CommentDoc,
+  config: ConfigData,
+  logger: RequestLogger,
+): Promise<boolean> {
   const ip = String(comment.ip || "").replace(/^::ffff:(?=\d+\.)/i, "");
   if (isNonPublicIp(ip)) {
     return false;
@@ -467,6 +472,17 @@ async function checkByIp2LocationIo(comment: CommentDoc, config: ConfigData): Pr
   });
   // 接口异常返回 200 + null/非对象，或返回错误对象时按未知处理，不判定为垃圾
   if (!data || typeof data !== "object" || data.error) {
+    if (data && typeof data === "object" && data.error) {
+      let details =
+        typeof data.error === "string" ? data.error : (JSON.stringify(data.error) ?? "");
+      if (key) {
+        // 接口错误信息中可能带有 Key，记录前一并隐藏
+        for (const secret of new Set([key, JSON.stringify(key).slice(1, -1)])) {
+          details = details.split(secret).join("[REDACTED]");
+        }
+      }
+      logger.warn("IP2Location.io 返回错误：", details);
+    }
     return false;
   }
   const types = String(config.VPNDETECTION_TYPES || "vpn,tor")
@@ -838,7 +854,7 @@ export async function postCheckSpam(options: {
   if (!isSpam && useIp2LocationIo(config)) {
     try {
       // 只看 IP 地址，与上面的内容检测相互独立；即使前者抛错或 Akismet key 无效仍继续筛查
-      isSpam = await checkByIp2LocationIo(comment, config);
+      isSpam = await checkByIp2LocationIo(comment, config, logger);
     } catch (err) {
       logger.error("IP2Location.io 检测异常：", err);
     }

@@ -158,6 +158,18 @@ Get a [free API key](https://app.vpndetection.io/auth/signup), then configure th
 
 Plenty of readers use a VPN every day, so set `VPNDETECTION_TYPES` to `tor` if too many comments are marked. The commenter's IP address is sent to `api.vpndetection.io` ([terms](https://vpndetection.io/terms), [privacy policy](https://vpndetection.io/privacy)), and nothing else about the comment is. If the lookup fails, the comment stays published.
 
+### Use IP2Location.io for the VPN or Tor check
+
+[IP2Location.io](https://www.ip2location.io/) can be used instead of VPNDetection for the same check. It looks up the IP address each comment was sent from, and a comment sent through a VPN, Tor or a proxy is marked as spam, so you can restore it in the admin panel. Like VPNDetection, it works alongside the anti-spam service above, and comments that service has already marked aren't looked up.
+
+Configure the following fields in the Twikoo admin panel under Anti-Spam:
+
+- `VPN_CHECK_PROVIDER`: Set to `ip2locationio` to use IP2Location.io. Leave empty to keep using VPNDetection, which is the default.
+- `IP2LOCATION_IO_API_KEY`: IP2Location.io API key, optional. Without a key, lookups are limited to 1,000 a day. A [free key](https://www.ip2location.io/sign-up) raises this to 50,000 a month. The key stays on the server and is sent in the `Authorization` header, not in the URL.
+- `VPNDETECTION_TYPES`: Also applies to IP2Location.io when the response includes the detailed proxy data, which needs a paid plan. Set it to `vpn`, `tor` or both separated by a comma. Default `vpn,tor`.
+
+Without a key, or with a free key, the response only says whether the address is a proxy, so any proxy is marked and `VPNDETECTION_TYPES` has no effect. Plenty of readers use a VPN every day, so a paid plan with `VPNDETECTION_TYPES` set to `tor` marks fewer comments. The commenter's IP address is sent to `api.ip2location.io` ([terms](https://www.ip2location.io/terms-of-service), [privacy policy](https://www.ip2location.io/privacy-policy)), and nothing else about the comment is. If the lookup fails, for example when the daily limit is reached, the comment stays published.
+
 ### Configure LLM Anti-Spam Service
 
 Use [OpenAI SDK](https://www.npmjs.com/package/openai) compatible API services (such as DeepSeek, OpenAI, etc.) to implement more intelligent spam comment detection. Administrators can customize the prompt to flexibly define what constitutes "spam comments."

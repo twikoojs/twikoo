@@ -540,6 +540,16 @@ function createSettings(): SettingGroup[] {
           value: "",
         },
         {
+          key: "VPN_CHECK_PROVIDER",
+          desc: t("ADMIN_CONFIG_ITEM_VPN_CHECK_PROVIDER"),
+          ph: "",
+          value: "",
+          options: [
+            { value: "", label: "VPNDetection" },
+            { value: "ip2locationio", label: "IP2Location.io" },
+          ],
+        },
+        {
           key: "VPNDETECTION_KEY",
           desc: t("ADMIN_CONFIG_ITEM_VPNDETECTION_KEY"),
           ph: "your-vpndetection-api-key",
@@ -551,6 +561,13 @@ function createSettings(): SettingGroup[] {
           desc: t("ADMIN_CONFIG_ITEM_VPNDETECTION_TYPES"),
           ph: "vpn,tor",
           value: "",
+        },
+        {
+          key: "IP2LOCATION_IO_API_KEY",
+          desc: t("ADMIN_CONFIG_ITEM_IP2LOCATION_IO_API_KEY"),
+          ph: "your-ip2location-io-api-key",
+          value: "",
+          secret: true,
         },
         {
           key: "LLM_API_KEY",
@@ -864,7 +881,16 @@ async function saveConfig(): Promise<void> {
     }
   }
   if (config.IMAGE_CDN !== undefined) config.SHOW_IMAGE = config.IMAGE_CDN ? "true" : "false";
-  logger.info("保存配置", config);
+  // 仅对日志副本脱敏，提交给服务端的 config 保持原值
+  const logConfig = { ...config };
+  for (const group of settings) {
+    for (const setting of group.items) {
+      if (setting.secret && logConfig[setting.key]) {
+        logConfig[setting.key] = "[REDACTED]";
+      }
+    }
+  }
+  logger.info("保存配置", logConfig);
   try {
     // 与评论操作和配置导入的异常后刷新不同，表单保存仅在明确成功后回读；
     // 保存失败或响应丢失时回读可能用服务端旧值覆盖尚未保存的输入，因此也不应广播会触发表单回读的配置更新事件。

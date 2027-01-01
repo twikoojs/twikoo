@@ -25,7 +25,7 @@ import TkAdmin from "../src/components/TkAdmin.vue";
 import TwikooApp from "../src/App.vue";
 import { VERSION } from "@twikoojs/shared";
 import { TwikooError, setAppState, getAppState } from "../src/utils/api";
-import { t } from "../src/utils";
+import { logger, t } from "../src/utils";
 import { clearAll, emit as busEmit, EVENT_CONFIG_UPDATED } from "../src/utils/bus";
 import { getServerConfig, setServerConfig } from "../src/utils/state";
 import type { CommentDto } from "../src/types";
@@ -983,6 +983,40 @@ describe("操作失败与响应丢失", () => {
       .trigger("click");
     await flushPromises();
     expect(wrapper.text()).toContain("邮件连接失败");
+    wrapper.unmount();
+  });
+
+  it("保存配置时日志隐藏所有密钥，提交的配置保持原值", async () => {
+    const save = vi.fn().mockReturnValue({ code: 0 });
+    useFakeTcb({
+      GET_CONFIG_FOR_ADMIN: { code: 0, config: {} },
+      SET_CONFIG: save,
+    });
+    const info = vi.spyOn(logger, "info").mockImplementation(() => undefined);
+    const wrapper = mount(TkAdminConfig);
+    await flushPromises();
+    const values: Record<string, string> = {
+      SITE_NAME: "new-site",
+      IP2LOCATION_IO_API_KEY: "ipl_test",
+      VPNDETECTION_KEY: "vpnd_test",
+      SMTP_PASS: "smtp_test",
+    };
+    for (const [key, value] of Object.entries(values)) {
+      const item = wrapper
+        .findAll(".tk-admin-config-item")
+        .find((item) => item.find(".tk-admin-config-title").text() === key)!;
+      await item.find("input, textarea").setValue(value);
+    }
+    await wrapper.find("form").trigger("submit");
+    await flushPromises();
+    expect(info).toHaveBeenCalledWith("保存配置", {
+      SITE_NAME: "new-site",
+      IP2LOCATION_IO_API_KEY: "[REDACTED]",
+      VPNDETECTION_KEY: "[REDACTED]",
+      SMTP_PASS: "[REDACTED]",
+    });
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(save.mock.calls[0][0].config).toEqual(values);
     wrapper.unmount();
   });
 

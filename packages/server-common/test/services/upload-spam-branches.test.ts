@@ -499,6 +499,197 @@ describe("postCheckSpam 分支（services/spam）", () => {
       );
     });
   });
+  describe("IP2Location.io", () => {
+    /** 模拟 IP2Location.io 接口的响应，返回 fetch 桩以便检查请求 */
+    const answer = (body: unknown, status = 200) => {
+      const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(
+        async () => new Response(JSON.stringify(body), { status }),
+      );
+      vi.stubGlobal("fetch", fetchMock);
+      return fetchMock;
+    };
+    /** 以给定配置与评论运行 postCheckSpam，默认选用 IP2Location.io 且不配置 Key，IP 为公网地址 */
+    const check = (
+      config: Record<string, unknown>,
+      comment: Record<string, unknown> = {},
+      logger: RequestLogger = noopLogger,
+    ) =>
+      postCheckSpam({
+        comment: { _id: "x", nick: "reader", comment: "hello", ip: "81.2.69.142", ...comment },
+        config: { VPN_CHECK_PROVIDER: "ip2locationio", ...config },
+        caps,
+        logger,
+      });
+    /** 无 Key 或免费 Key 的真实响应形态（只有 is_proxy） */
+    const keyless = (isProxy: boolean) => ({
+      ip: "81.2.69.142",
+      country_code: "US",
+      country_name: "United States of America",
+      region_name: "California",
+      city_name: "Mountain View",
+      asn: "15169",
+      as: "Google LLC",
+      is_proxy: isProxy,
+    });
+    /** 付费套餐的响应形态（含 proxy 对象） */
+    const paid = (isProxy: boolean, isVpn: boolean, isTor: boolean) => ({
+      ...keyless(isProxy),
+      proxy: { proxy_type: "PUB", is_vpn: isVpn, is_tor: isTor, is_data_center: false },
+    });
+
+    it.each([
+      [undefined, keyless(true), true],
+      [undefined, keyless(false), false],
+      [undefined, { country_code: "US" }, false],
+      ["tor", keyless(true), true],
+      [undefined, paid(false, true, false), true],
+      [undefined, paid(false, false, true), true],
+      [undefined, paid(true, false, false), false],
+      [undefined, paid(false, false, false), false],
+      ["tor", paid(false, true, false), false],
+      [" Tor, VPN ", paid(false, true, false), true],
+      ["vpn", paid(false, false, true), false],
+    ])("VPNDETECTION_TYPES=%j 时 %j → %j", async (types, body, expected) => {
+      answer(body);
+      expect(await check({ VPNDETECTION_TYPES: types })).toBe(expected);
+    });
+
+    it("无 Key 时只发送 IP 地址，不带 Authorization", async () => {
+      const fetchMock = answer(keyless(false));
+      await check({}, { ip: "::ffff:81.2.69.142" });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const [url, init] = fetchMock.mock.calls[0];
+      expect(url).toBe("https://api.ip2location.io/?ip=81.2.69.142&format=json");
+      expect(init.headers).toEqual({ "User-Agent": "twikoo-ip2locationio" });
+      expect(init.body).toBeUndefined();
+      expect(JSON.stringify(init)).not.toMatch(/hello|reader/);
+    });
+
+    it("配置 Key 时通过 Authorization 请求头发送，不放在 URL 中", async () => {
+      const fetchMock = answer(keyless(false));
+      await check({ IP2LOCATION_IO_API_KEY: " ipl_test " });
+      const [url, init] = fetchMock.mock.calls[0];
+      expect(url).toBe("https://api.ip2location.io/?ip=81.2.69.142&format=json");
+      expect(url).not.toContain("ipl_test");
+      expect(init.headers).toEqual({
+        "User-Agent": "twikoo-ip2locationio",
+        Authorization: "Bearer ipl_test",
+      });
+    });
+
+    it("IPv6 地址正常查询", async () => {
+      const fetchMock = answer(keyless(true));
+      expect(await check({}, { ip: "2001:4860:4860::8888" })).toBe(true);
+      expect(fetchMock.mock.calls[0][0]).toBe(
+        "https://api.ip2location.io/?ip=2001%3A4860%3A4860%3A%3A8888&format=json",
+      );
+    });
+
+    it.each([undefined, "", "vpndetection", " VPNDetection "])(
+      "VPN_CHECK_PROVIDER=%j 时仍使用 VPNDetection",
+      async (provider) => {
+        const fetchMock = answer({ is_vpn: true, is_tor: false });
+        expect(await check({ VPN_CHECK_PROVIDER: provider, VPNDETECTION_KEY: "vpnd_test" })).toBe(
+          true,
+        );
+        expect(fetchMock.mock.calls[0][0]).toBe("https://api.vpndetection.io/81.2.69.142");
+      },
+    );
+
+    it("选用 IP2Location.io 时不查询 VPNDetection，即使配置了其 Key", async () => {
+      const fetchMock = answer(keyless(false));
+      expect(
+        await check({ VPN_CHECK_PROVIDER: " IP2LocationIO ", VPNDETECTION_KEY: "vpnd_test" }),
+      ).toBe(false);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(fetchMock.mock.calls[0][0]).toContain("https://api.ip2location.io/");
+    });
+
+    it("选用 IP2Location.io 但未配置任何 Key 时仍查询", async () => {
+      const fetchMock = answer(keyless(true));
+      expect(await check({})).toBe(true);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ["内网地址", {}, { ip: "192.168.1.1" }, false],
+      ["TEST-NET-3 203.0.113.7", {}, { ip: "203.0.113.7" }, false],
+      ["IPv6 文档保留 2001:db8::1", {}, { ip: "2001:db8::1" }, false],
+      ["没有 IP 地址", {}, { ip: undefined }, false],
+      ["博主本人", { BLOGGER_EMAIL: "me@t.com" }, { mail: "me@t.com" }, false],
+      ["预检测已判定为垃圾", {}, { isSpam: true }, true],
+    ])("%s → 不查询", async (_name, config, comment, expected) => {
+      const fetchMock = answer(keyless(true));
+      expect(await check(config, comment)).toBe(expected);
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it("默认来源且未配置 VPNDetection Key → 不查询", async () => {
+      const fetchMock = answer(keyless(true));
+      expect(await check({ VPN_CHECK_PROVIDER: undefined })).toBeUndefined();
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [429, { error: { error_code: 10007, error_message: "Daily quota exceeded" } }],
+      [401, { error: { error_code: 10000, error_message: "Invalid API key." } }],
+      [402, { error: { error_code: 10006, error_message: "Insufficient credits." } }],
+      [500, { error: { error_code: 10002, error_message: "Internal server error." } }],
+    ])("HTTP %i → undefined（失败放行）", async (status, body) => {
+      const fetchMock = answer(body, status);
+      expect(await check({})).toBeUndefined();
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("请求超时或网络错误 → undefined（失败放行）", async () => {
+      const fetchMock = vi.fn(() => Promise.reject(new DOMException("timeout", "TimeoutError")));
+      vi.stubGlobal("fetch", fetchMock);
+      expect(await check({})).toBeUndefined();
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("200 返回错误对象 → false", async () => {
+      answer({ error: { error_code: 10001, error_message: "Invalid IP address." } });
+      expect(await check({})).toBe(false);
+    });
+
+    it("200 返回错误对象时记录警告且不记录 API Key", async () => {
+      const fetchMock = answer({
+        error: { error_code: 10000, error_message: "Invalid API key: ipl_test" },
+      });
+      const warn = vi.fn();
+      expect(
+        await check({ IP2LOCATION_IO_API_KEY: " ipl_test " }, {}, { ...noopLogger, warn }),
+      ).toBe(false);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith(
+        "IP2Location.io 返回错误：",
+        JSON.stringify({ error_code: 10000, error_message: "Invalid API key: [REDACTED]" }),
+      );
+      expect(JSON.stringify(warn.mock.calls)).not.toContain("ipl_test");
+    });
+
+    it.each([null, "ok", 123])("200 返回非对象 %j → false", async (body) => {
+      answer(body);
+      expect(await check({})).toBe(false);
+    });
+
+    it("前置内容检测抛错时仍执行 IP2Location.io", async () => {
+      const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>((url) => {
+        if (url.includes("api.ip2location.io")) {
+          return Promise.resolve(new Response(JSON.stringify(keyless(true)), { status: 200 }));
+        }
+        return Promise.reject(new Error("jev down"));
+      });
+      vi.stubGlobal("fetch", fetchMock);
+      expect(await check({ JEV_API_KEY: "jev-key" })).toBe(true);
+      expect(fetchMock).toHaveBeenCalledWith(
+        "https://api.ip2location.io/?ip=81.2.69.142&format=json",
+        expect.anything(),
+      );
+    });
+  });
 
   it("空配置 → undefined（无检测器）", async () => {
     const result = await postCheckSpam({

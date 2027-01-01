@@ -180,7 +180,7 @@ async function readConfig(
 
 /** 日志脱敏键名匹配：覆盖凭证、密钥、CAPTCHA 证明及管理员配置机密字段 */
 const SENSITIVE_LOG_KEY_RE =
-  /^(solutions|credentials|authorization|cookie|accessToken|capToken|turnstileToken|geeTestPassToken|geeTestCaptchaOutput|geeTestLotNumber|token|password|newPassword|pass|ADMIN_PASS|SMTP_PASS|AKISMET_KEY|QCLOUD_SECRET_ID|QCLOUD_SECRET_KEY|CAP_SECRET_KEY|TURNSTILE_SECRET_KEY|GEETEST_CAPTCHA_KEY|PUSHOO_TOKEN|IMAGE_CDN_TOKEN|AI_API_KEY|VPNDETECTION_KEY)$|(?:pass(?:word)?|secret|token|secret[-_]?key|api[-_]?key|private[-_]?key|captcha[-_]?key|akismet[-_]?key)$/i;
+  /^(solutions|credentials|authorization|cookie|accessToken|capToken|turnstileToken|geeTestPassToken|geeTestCaptchaOutput|geeTestLotNumber|token|password|newPassword|pass|ADMIN_PASS|SMTP_PASS|AKISMET_KEY|QCLOUD_SECRET_ID|QCLOUD_SECRET_KEY|CAP_SECRET_KEY|TURNSTILE_SECRET_KEY|GEETEST_CAPTCHA_KEY|PUSHOO_TOKEN|IMAGE_CDN_TOKEN|AI_API_KEY|VPNDETECTION_KEY|IP2LOCATION_IO_API_KEY)$|(?:pass(?:word)?|secret|token|secret[-_]?key|api[-_]?key|private[-_]?key|captcha[-_]?key|akismet[-_]?key)$/i;
 
 /**
  * 递归脱敏对象或数组中的敏感字段（仅用于日志输出，不修改原对象，防循环引用）。

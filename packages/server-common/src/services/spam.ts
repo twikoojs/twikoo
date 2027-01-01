@@ -424,6 +424,65 @@ async function checkByVpnDetection(comment: CommentDoc, config: ConfigData): Pro
 }
 
 /**
+ * IP2Location.io 的 VPNDETECTION_TYPES 取值 → proxy 对象中的字段
+ */
+const IP2LOCATIONIO_FLAGS: Record<string, string> = { vpn: "is_vpn", tor: "is_tor" };
+
+/**
+ * 判断当前是否选用 IP2Location.io 作为 VPN / Tor 检测来源。
+ * @param config 全量配置
+ * @returns VPN_CHECK_PROVIDER 为 ip2locationio（忽略大小写与首尾空格）时为 true
+ */
+function useIp2LocationIo(config: ConfigData): boolean {
+  return (
+    String(config.VPN_CHECK_PROVIDER || "")
+      .trim()
+      .toLowerCase() === "ip2locationio"
+  );
+}
+
+/**
+ * VPN / Tor 检测（IP2Location.io）。
+ *
+ * 只发送评论者的 IP 地址；本机、内网及保留地址不查询。API Key 可选，配置后通过
+ * Authorization 请求头发送，不放在 URL 中。
+ * @param comment 评论数据
+ * @param config 全量配置
+ * @returns 是否通过 VPN、Tor 或代理发布；请求失败时抛错，由 postCheckSpam 统一降级
+ */
+async function checkByIp2LocationIo(comment: CommentDoc, config: ConfigData): Promise<boolean> {
+  const ip = String(comment.ip || "").replace(/^::ffff:(?=\d+\.)/i, "");
+  if (isNonPublicIp(ip)) {
+    return false;
+  }
+  const headers: Record<string, string> = { "User-Agent": "twikoo-ip2locationio" };
+  const key = String(config.IP2LOCATION_IO_API_KEY || "").trim();
+  if (key) {
+    headers.Authorization = `Bearer ${key}`;
+  }
+  const { data } = await httpGet<Record<string, unknown>>("https://api.ip2location.io/", {
+    params: { ip, format: "json" },
+    headers,
+    timeout: 5000,
+  });
+  // 接口异常返回 200 + null/非对象，或返回错误对象时按未知处理，不判定为垃圾
+  if (!data || typeof data !== "object" || data.error) {
+    return false;
+  }
+  const types = String(config.VPNDETECTION_TYPES || "vpn,tor")
+    .split(",")
+    .map((type) => type.trim().toLowerCase());
+  const proxy = data.proxy;
+  // 付费套餐返回 proxy 对象时，按 VPNDETECTION_TYPES 判断 is_vpn / is_tor
+  if (proxy && typeof proxy === "object") {
+    const flags = proxy as Record<string, unknown>;
+    return types.some((type) => flags[IP2LOCATIONIO_FLAGS[type]] === true);
+  }
+  // 无 Key 或免费 Key 只返回 is_proxy，无法区分 VPN、Tor 与其他代理，因此 is_proxy 为 true 即标记
+  return data.is_proxy === true;
+}
+
+/**
  * Jev 垃圾检测（System One noul 概率判定）。
  *
  * 使用固定问题让 Jev 判断整条评论是否为垃圾内容；state 同时包含正文、昵称和网址，
@@ -776,7 +835,14 @@ export async function postCheckSpam(options: {
   } catch (err) {
     logger.error("垃圾评论检测异常：", err);
   }
-  if (!isSpam && config.VPNDETECTION_KEY) {
+  if (!isSpam && useIp2LocationIo(config)) {
+    try {
+      // 只看 IP 地址，与上面的内容检测相互独立；即使前者抛错或 Akismet key 无效仍继续筛查
+      isSpam = await checkByIp2LocationIo(comment, config);
+    } catch (err) {
+      logger.error("IP2Location.io 检测异常：", err);
+    }
+  } else if (!isSpam && config.VPNDETECTION_KEY) {
     try {
       // 只看 IP 地址，与上面的内容检测相互独立；即使前者抛错或 Akismet key 无效仍继续筛查
       isSpam = await checkByVpnDetection(comment, config);

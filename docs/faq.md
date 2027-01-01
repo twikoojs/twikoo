@@ -161,6 +161,18 @@ Jev 会综合评论正文、昵称和网址进行判断。例如正文看起来�
 
 很多读者平时就在使用 VPN，如果被标记的评论过多，可将 `VPNDETECTION_TYPES` 设为 `tor`。评论者的 IP 地址会发送至 `api.vpndetection.io`（[服务条款](https://vpndetection.io/terms)、[隐私政策](https://vpndetection.io/privacy)），评论的其他内容不会发送。查询失败时，评论照常显示。
 
+### 使用 IP2Location.io 进行 VPN 或 Tor 检测
+
+[IP2Location.io](https://www.ip2location.io/) 可以作为 VPNDetection 的替代，用于同一项检测。它会查询每条评论的来源 IP 地址，如果来自 VPN、Tor 或代理，评论会被标记为垃圾评论，您可以在管理面板中恢复。与 VPNDetection 一样，它与上面的反垃圾服务同时生效，已被判定为垃圾的评论不会再查询。
+
+在 Twikoo 管理面板的「反垃圾」配置中填写：
+
+- `VPN_CHECK_PROVIDER`：设为 `ip2locationio` 即使用 IP2Location.io。留空则继续使用 VPNDetection，即默认值。
+- `IP2LOCATION_IO_API_KEY`：IP2Location.io API 密钥，可选。不使用 Key 时每天最多查询 1,000 次，[免费 Key](https://www.ip2location.io/sign-up) 每月可查询 50,000 次。Key 只保存在服务端，通过 `Authorization` 请求头发送，不会出现在 URL 中。
+- `VPNDETECTION_TYPES`：当响应包含详细的代理数据（需要付费套餐）时，同样适用于 IP2Location.io。可设为 `vpn`、`tor` 或两者，用逗号分隔，默认 `vpn,tor`。
+
+不使用 Key 或使用免费 Key 时，响应只说明该地址是否为代理，因此任何代理都会被标记，`VPNDETECTION_TYPES` 不起作用。很多读者平时就在使用 VPN，使用付费套餐并将 `VPNDETECTION_TYPES` 设为 `tor` 可以减少被标记的评论。评论者的 IP 地址会发送至 `api.ip2location.io`（[服务条款](https://www.ip2location.io/terms-of-service)、[隐私政策](https://www.ip2location.io/privacy-policy)），评论的其他内容不会发送。查询失败时（例如达到每日上限），评论照常显示。
+
 ### 配置 LLM 反垃圾服务
 
 使用 [OpenAI SDK](https://www.npmjs.com/package/openai) 兼容的 API 服务（如 DeepSeek, OpenAI 等）来实现更智能的垃圾评论检测。管理员可以自定义提示词，灵活定义何为“垃圾评论”。

@@ -540,6 +540,16 @@ function createSettings(): SettingGroup[] {
           value: "",
         },
         {
+          key: "VPN_CHECK_PROVIDER",
+          desc: t("ADMIN_CONFIG_ITEM_VPN_CHECK_PROVIDER"),
+          ph: "",
+          value: "",
+          options: [
+            { value: "", label: "VPNDetection" },
+            { value: "ip2locationio", label: "IP2Location.io" },
+          ],
+        },
+        {
           key: "VPNDETECTION_KEY",
           desc: t("ADMIN_CONFIG_ITEM_VPNDETECTION_KEY"),
           ph: "your-vpndetection-api-key",
@@ -551,6 +561,13 @@ function createSettings(): SettingGroup[] {
           desc: t("ADMIN_CONFIG_ITEM_VPNDETECTION_TYPES"),
           ph: "vpn,tor",
           value: "",
+        },
+        {
+          key: "IP2LOCATION_IO_API_KEY",
+          desc: t("ADMIN_CONFIG_ITEM_IP2LOCATION_IO_API_KEY"),
+          ph: "your-ip2location-io-api-key",
+          value: "",
+          secret: true,
         },
         {
           key: "LLM_API_KEY",

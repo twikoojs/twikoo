@@ -371,6 +371,7 @@ describe("pipeline 八步编排", () => {
       SMTP_PASS: "secret-smtp-pass",
       CAP_SECRET_KEY: "secret-cap-key",
       VPNDETECTION_KEY: "secret-vpndetection-key",
+      IP2LOCATION_IO_API_KEY: "secret-ip2location-io-key",
       CREDENTIALS: { private_key: "secret-private-key" },
       SITE_NAME: "Twikoo 博客",
     };
@@ -401,6 +402,7 @@ describe("pipeline 八步编排", () => {
       "secret-smtp-pass",
       "secret-cap-key",
       "secret-vpndetection-key",
+      "secret-ip2location-io-key",
       "secret-private-key",
       "[1,2,3]",
     ]) {
